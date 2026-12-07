@@ -12,8 +12,8 @@ settings as defaults. No WLED source is modified.
 | `WLED/` | WLED itself, a git submodule pinned to release `v16.0.1`. The usermod ships inside it (`usermods/Animated_Staircase`). |
 | `platformio_override.ini` | The build definition: board, usermod, defaults. |
 | `build.py` | Builds the firmware and optionally flashes it. |
-| `presets.json` | Presets exported from the device: 1 = one segment per step, 2 and 3 = stairs on / off for the timers. |
-| `cfg.json` | Settings exported from the device, without Wi-Fi name or passwords. |
+| `presets.json` | All presets, exported from the working device. Restored during setup. |
+| `cfg.json` | All settings, exported from the working device, without Wi-Fi name, passwords or device name. Restored during setup. |
 
 ## Hardware
 
@@ -51,44 +51,53 @@ Once WLED is running, updates do not need USB: **Config > Security & Updates > U
 Manual upload**, with the `.bin` from `firmware/`. The *Auto update* button on that page only
 knows the official builds and will report that it cannot find this one.
 
-## First-time setup
+## Set up a new device
 
-1. Join the Wi-Fi network `WLED-AP` (password `wled1234`), open <http://4.3.2.1> and enter your
-   Wi-Fi under **Config > WiFi & Network**.
-2. Open **Config > Usermods**, fill in the **staircase** section and save:
+Everything the staircase needs is in this folder. On a blank ESP32:
 
-   | Field | Value |
-   |---|---|
-   | Enabled | ticked |
-   | Segment Delay Ms | `150`, the pause between steps |
-   | On Time S | `15`, seconds the stairs stay lit after the last motion (10 to 900) |
-   | UseTopUltrasoundSensor, UseBottomUltrasoundSensor | not ticked |
-   | TopPIRorTrigger Pin, BottomPIRorTrigger Pin | see below |
-   | TopEcho Pin, BottomEcho Pin | unused |
-   | Toggle On Off | not ticked |
+1. **Wire it** as in the Hardware table. The sensor at the end of the stairs where the LED strip
+   starts goes to `D4`, the sensor at the other end to `TX2`.
+2. **Flash it** over USB: `python build.py --erase --upload`.
+3. **Connect to it**: join the Wi-Fi network `WLED-AP` (password `wled1234`) and open
+   <http://4.3.2.1>.
+4. **Restore the settings**: **Config > Security & Updates > Restore configuration**, choose
+   `cfg.json`. The device restarts; join `WLED-AP` again.
+5. **Restore the presets**: on the same page, **Restore presets**, choose `presets.json`.
+6. **Enter your Wi-Fi** under **Config > WiFi & Network** and save. Do this last, because
+   restoring `cfg.json` clears the Wi-Fi name. The device restarts, joins your network and the
+   stairs are ready. Find its address in your router, or open `http://wled-XXXXXX.local`.
+7. **Outside Lviv**: set your own latitude, longitude and time zone under **Config > Time &
+   Macros**, otherwise sunset and sunrise are wrong.
 
-   For WLED, "bottom" is the end of the stairs where the LED strip **starts**. Wire the sensor at
-   that end to GPIO 4 and the sensor at the other end to GPIO 17, then set TopPIRorTrigger Pin
-   `17` and BottomPIRorTrigger Pin `4`. If the light runs towards you instead of away from you,
-   swap the two numbers.
-3. **Config > Security & Updates > Restore presets**: upload `presets.json`.
-4. **Config > LED & Hardware**: set *Apply preset* `1` *at boot*, save, then power-cycle the ESP32.
+The stairs stay dark until a sensor fires. If the light runs towards you instead of away from
+you, swap the two sensor numbers under **Config > Usermods**.
 
-Shortcut for steps 2 and 4: `cfg.json` is a backup of the working device (pins, boot preset,
-network time, Lviv coordinates, on at sunset and off at sunrise). Upload it with **Config >
-Security & Updates > Restore configuration**, then do step 3. It holds no Wi-Fi name or password,
-so set up Wi-Fi again after restoring it.
+## What the two files set
 
-The stairs now stay dark until a sensor fires.
+`cfg.json` and `presets.json` are exports from the working device. If a restore ever fails, the
+same result can be entered by hand:
+
+| Where in WLED | Setting |
+|---|---|
+| Config > LED & Hardware | WS281x, GRB, length `504`, data GPIO `16`, maximum current `3000` mA, *Apply preset* `1` *at boot* |
+| Config > Usermods > staircase | Enabled ticked, Segment Delay Ms `150`, On Time S `30`, TopPIRorTrigger Pin `17`, BottomPIRorTrigger Pin `4`, ultrasound boxes and Toggle On Off not ticked, Echo pins unused |
+| Config > Time & Macros | *Get time from NTP server* ticked, time zone `EET/EEST`, latitude `49.84` N, longitude `24.03` E |
+| Config > Time & Macros, timers | Sunset, offset 0, preset `2`, all weekdays. Sunrise, offset 0, preset `3`, all weekdays |
+| Presets | `presets.json` holds them all; they cannot reasonably be typed in by hand |
+
+| Preset | What it does |
+|---|---|
+| 1 Stairs | Loaded at every boot: one segment per step (14 x 36 LEDs), all dark, and starts the look playlist |
+| 2 Stairs on | Run at sunset: master power on and starts the look playlist |
+| 3 Stairs off | Run at sunrise: master power off, so the sensors do nothing during the day |
+| 10 to 31 | The looks, see below |
+
+After a power cut during the day the stairs are active until the next sunrise, because preset 1
+switches master power on.
 
 ## Using it
 
-- The WLED power button has to stay on. Switching it off disables the stairs.
-- All steps are selected, so a colour or effect you pick applies to every step. Steps are dark
-  while idle, so to see what you are choosing: open **Info** and switch *staircase* off (all steps
-  light up), make the change, switch it back on, wait for the stairs to go dark, then edit preset 1,
-  tick *Overwrite with state* and save. Saving while dark matters: the preset also stores whether
-  each step is on, and it is loaded at every boot.
+- The WLED power button has to stay on. Switching it off disables the stairs until the next sunset.
 - To trigger a run without walking, from PowerShell (`top-sensor` runs the other way):
 
   ```
@@ -96,6 +105,29 @@ The stairs now stay dark until a sensor fires.
   ```
 
 - `http://<address>/json/state` shows the live sensor readings under `staircase`.
+
+## Looks
+
+Presets 10 to 31 are looks: an effect, a palette and colours applied to every step, without
+changing which steps are lit. Presets 1 and 2 start a shuffled playlist that switches to another
+look every 3 minutes (`"dur":1800`, in tenths of a second). The first 14 looks use the effect and
+colour values of the
+[Ultimate WLED Scenes Collection](https://github.com/illiam08/Ultimate-WLED-Scenes-Collection-Pre-configured-Brilliance-to-a-World-of-Vivid-Light-Scenes);
+scenes that blink or leave most of a step dark were left out, because the steps must stay visible.
+The stock usermod cannot pick a look per sensor trigger, so the change is timed instead.
+
+To add a look, create a preset with *Use current state* unticked and an API command such as
+`{"seg":{"fx":38,"fxdef":true,"pal":50,"sx":24,"ix":128}}`, then add its number to the playlists in
+presets 1 and 2. To drop a look, delete its preset and remove its number from both playlists. Do
+not save preset 1 with *Overwrite with state*: that replaces it with a plain snapshot and the
+playlist no longer starts at boot.
+
+## Saving changes back to these files
+
+After changing anything on the device, download both files again under **Config > Security &
+Updates** (*Backup presets* and *Backup configuration*) and replace the ones here. WLED never
+exports passwords, but the configuration backup contains the Wi-Fi name and the password lengths.
+Before committing it, empty the `"ins"` list under `"nw"` and delete every `"pskl"` entry.
 
 ## Troubleshooting
 

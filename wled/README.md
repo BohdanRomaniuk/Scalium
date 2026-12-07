@@ -12,19 +12,21 @@ settings as defaults. No WLED source is modified.
 | `WLED/` | WLED itself, a git submodule pinned to release `v16.0.1`. The usermod ships inside it (`usermods/Animated_Staircase`). |
 | `platformio_override.ini` | The build definition: board, usermod, defaults. |
 | `build.py` | Builds the firmware and optionally flashes it. |
-| `presets.json` | One WLED segment per step, uploaded once during setup. |
+| `presets.json` | Presets exported from the device: 1 = one segment per step, 2 and 3 = stairs on / off for the timers. |
+| `cfg.json` | Settings exported from the device, without Wi-Fi name or passwords. |
 
 ## Hardware
 
-The defaults come from `../Scalium/Scalium.ino`. All of them can be changed later in the WLED UI
-without rebuilding.
+The LED count and current limit come from `../Scalium/Scalium.ino`; the three signal pins sit next
+to each other on one side of the board. All of it can be changed later in the WLED UI without
+rebuilding. Do not put sensors on `TX0`/`RX0`, which are the USB serial port.
 
 | | |
 |---|---|
 | Board | ESP32 dev board (classic ESP32, 4 MB flash) |
-| LEDs | WS2812, 14 steps x 36 = 504 LEDs, data on GPIO 22 |
+| LEDs | WS2812, 14 steps x 36 = 504 LEDs, data on GPIO 16 (labelled `RX2`) |
 | Current limit | 3000 mA |
-| Motion sensors | signal on GPIO 23 (bottom of the stairs) and GPIO 27 (top) |
+| Motion sensors | signal on GPIO 17 (`TX2`) and GPIO 4 (`D4`), the pins either side of the LED data pin |
 
 The usermod treats a sensor as triggered while its signal pin is HIGH. PIR modules such as
 HC-SR501 or AM312 work as they are: signal straight to the GPIO (their output is 3.3 V), sensor
@@ -65,17 +67,17 @@ knows the official builds and will report that it cannot find this one.
    | TopEcho Pin, BottomEcho Pin | unused |
    | Toggle On Off | not ticked |
 
-   For WLED, "bottom" is the end of the stairs where the LED strip **starts**:
-
-   | The strip's first LED is on the | TopPIRorTrigger Pin | BottomPIRorTrigger Pin |
-   |---|---|---|
-   | top step | `23` | `27` |
-   | bottom step | `27` | `23` |
-
-   `Scalium.ino` treats the upper sensor as the start of the strip, which is the first row. If the
-   light runs towards you instead of away from you, swap the two numbers.
+   For WLED, "bottom" is the end of the stairs where the LED strip **starts**. Wire the sensor at
+   that end to GPIO 4 and the sensor at the other end to GPIO 17, then set TopPIRorTrigger Pin
+   `17` and BottomPIRorTrigger Pin `4`. If the light runs towards you instead of away from you,
+   swap the two numbers.
 3. **Config > Security & Updates > Restore presets**: upload `presets.json`.
 4. **Config > LED & Hardware**: set *Apply preset* `1` *at boot*, save, then power-cycle the ESP32.
+
+Shortcut for steps 2 and 4: `cfg.json` is a backup of the working device (pins, boot preset,
+network time, Lviv coordinates, on at sunset and off at sunrise). Upload it with **Config >
+Security & Updates > Restore configuration**, then do step 3. It holds no Wi-Fi name or password,
+so set up Wi-Fi again after restoring it.
 
 The stairs now stay dark until a sensor fires.
 

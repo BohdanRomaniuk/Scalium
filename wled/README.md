@@ -1,0 +1,120 @@
+# WLED for the staircase
+
+[WLED](https://github.com/wled/WLED) 16.0.1 with its **Animated Staircase** usermod: a motion
+sensor at each end of the stairs lights the steps one by one in the direction you walk, then
+switches them off behind you.
+
+This is the official ESP32 build of WLED with that usermod switched on and this staircase's LED
+settings as defaults. No WLED source is modified.
+
+| File | Purpose |
+|---|---|
+| `WLED/` | WLED itself, a git submodule pinned to release `v16.0.1`. The usermod ships inside it (`usermods/Animated_Staircase`). |
+| `platformio_override.ini` | The build definition: board, usermod, defaults. |
+| `build.py` | Builds the firmware and optionally flashes it. |
+| `presets.json` | One WLED segment per step, uploaded once during setup. |
+
+## Hardware
+
+The defaults come from `../Scalium/Scalium.ino`. All of them can be changed later in the WLED UI
+without rebuilding.
+
+| | |
+|---|---|
+| Board | ESP32 dev board (classic ESP32, 4 MB flash) |
+| LEDs | WS2812, 14 steps x 36 = 504 LEDs, data on GPIO 22 |
+| Current limit | 3000 mA |
+| Motion sensors | signal on GPIO 23 (bottom of the stairs) and GPIO 27 (top) |
+
+The usermod treats a sensor as triggered while its signal pin is HIGH. PIR modules such as
+HC-SR501 or AM312 work as they are: signal straight to the GPIO (their output is 3.3 V), sensor
+GND joined to ESP32 GND. A sensor whose output goes LOW when triggered needs an inverter in
+between, because the usermod has no setting for that.
+
+## Build and flash
+
+Requires git, Python 3 and Node.js 20 or newer.
+
+```
+python build.py                     # build -> firmware/WLED_16.0.1_ESP32_Staircase.bin
+python build.py --erase --upload    # first install: wipe the ESP32, then flash over USB
+python build.py --upload            # later USB flashes, settings are kept
+```
+
+Add `--port COM5` if serial-port auto-detection picks the wrong one. The first build fetches the
+WLED submodule if it is missing and downloads the ESP32 toolchain, about 1.3 GB under
+`~/.platformio` and `~/.buildcache`. `.venv/` and `firmware/` are build output and not committed.
+
+Once WLED is running, updates do not need USB: **Config > Security & Updates > Update WLED >
+Manual upload**, with the `.bin` from `firmware/`. The *Auto update* button on that page only
+knows the official builds and will report that it cannot find this one.
+
+## First-time setup
+
+1. Join the Wi-Fi network `WLED-AP` (password `wled1234`), open <http://4.3.2.1> and enter your
+   Wi-Fi under **Config > WiFi & Network**.
+2. Open **Config > Usermods**, fill in the **staircase** section and save:
+
+   | Field | Value |
+   |---|---|
+   | Enabled | ticked |
+   | Segment Delay Ms | `150`, the pause between steps |
+   | On Time S | `15`, seconds the stairs stay lit after the last motion (10 to 900) |
+   | UseTopUltrasoundSensor, UseBottomUltrasoundSensor | not ticked |
+   | TopPIRorTrigger Pin, BottomPIRorTrigger Pin | see below |
+   | TopEcho Pin, BottomEcho Pin | unused |
+   | Toggle On Off | not ticked |
+
+   For WLED, "bottom" is the end of the stairs where the LED strip **starts**:
+
+   | The strip's first LED is on the | TopPIRorTrigger Pin | BottomPIRorTrigger Pin |
+   |---|---|---|
+   | top step | `23` | `27` |
+   | bottom step | `27` | `23` |
+
+   `Scalium.ino` treats the upper sensor as the start of the strip, which is the first row. If the
+   light runs towards you instead of away from you, swap the two numbers.
+3. **Config > Security & Updates > Restore presets**: upload `presets.json`.
+4. **Config > LED & Hardware**: set *Apply preset* `1` *at boot*, save, then power-cycle the ESP32.
+
+The stairs now stay dark until a sensor fires.
+
+## Using it
+
+- The WLED power button has to stay on. Switching it off disables the stairs.
+- All steps are selected, so a colour or effect you pick applies to every step. Steps are dark
+  while idle, so to see what you are choosing: open **Info** and switch *staircase* off (all steps
+  light up), make the change, switch it back on, wait for the stairs to go dark, then edit preset 1,
+  tick *Overwrite with state* and save. Saving while dark matters: the preset also stores whether
+  each step is on, and it is loaded at every boot.
+- To trigger a run without walking, from PowerShell (`top-sensor` runs the other way):
+
+  ```
+  Invoke-RestMethod http://<address>/json/state -Method Post -ContentType application/json -Body '{"staircase":{"bottom-sensor":true}}'
+  ```
+
+- `http://<address>/json/state` shows the live sensor readings under `staircase`.
+
+## Troubleshooting
+
+| Symptom | Cause |
+|---|---|
+| Light runs towards you | Swap the two sensor pins in **Config > Usermods**. |
+| Steps never switch off | They stay lit while either sensor reports motion, plus *On Time S*. Turn the hold-time trimmer on the sensor to minimum. A sensor pin with nothing connected also reads as motion, because the usermod enables the pull-up. |
+| Nothing lights up | The WLED power button is off, the usermod is not enabled, or the 14 segments are missing (preset 1 is not applied at boot). A run only starts when exactly one sensor is HIGH, so two unconnected pins never trigger. |
+| LEDs are dim | The 3000 mA limit caps brightness when many steps are lit. Raise *Maximum PSU Current* under **Config > LED & Hardware** only if the power supply and wiring can deliver it. |
+| git: `unable to get local issuer certificate` | Antivirus HTTPS scanning. `build.py` handles its own downloads; for your own git commands run `git config --global http.sslBackend schannel` once. |
+
+## Updating WLED
+
+Move the submodule to a newer [release tag](https://github.com/wled/WLED/releases), rebuild, and
+commit the new pin. Replace `<tag>` with the release, written like `v16.0.1`:
+
+```
+cd WLED
+git fetch --depth 1 origin tag <tag>
+git checkout <tag>
+cd ..
+python build.py
+git add WLED
+```

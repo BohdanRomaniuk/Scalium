@@ -1,0 +1,4 @@
+[submodule "wled/WLED"]
+	path = wled/WLED
+	url = https://github.com/wled/WLED
+	shallow = true

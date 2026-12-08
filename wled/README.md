@@ -17,16 +17,17 @@ settings as defaults. No WLED source is modified.
 
 ## Hardware
 
-The LED count and current limit come from `../Scalium/Scalium.ino`; the three signal pins sit next
-to each other on one side of the board. All of it can be changed later in the WLED UI without
-rebuilding. Do not put sensors on `TX0`/`RX0`, which are the USB serial port.
+The wiring is the same as for the custom firmware in `../Scalium` (its `include/config.h`), so
+the two can be swapped without touching a wire. The three signal pins are all on one side of the
+board. All of it can be changed later in the WLED UI without rebuilding. Do not put sensors on
+`TX0`/`RX0`, which are the USB serial port.
 
 | | |
 |---|---|
 | Board | ESP32 dev board (classic ESP32, 4 MB flash) |
 | LEDs | WS2812, 14 steps x 36 = 504 LEDs, data on GPIO 16 (labelled `RX2`) |
 | Current limit | 3000 mA |
-| Motion sensors | signal on GPIO 17 (`TX2`) and GPIO 4 (`D4`), the pins either side of the LED data pin |
+| Motion sensors | signal on GPIO 17 (`TX2`) and GPIO 19 (`D19`) |
 
 The usermod treats a sensor as triggered while its signal pin is HIGH. PIR modules such as
 HC-SR501 or AM312 work as they are: signal straight to the GPIO (their output is 3.3 V), sensor
@@ -56,7 +57,7 @@ knows the official builds and will report that it cannot find this one.
 Everything the staircase needs is in this folder. On a blank ESP32:
 
 1. **Wire it** as in the Hardware table. The sensor at the end of the stairs where the LED strip
-   starts goes to `D4`, the sensor at the other end to `TX2`.
+   starts goes to `D19`, the sensor at the other end to `TX2`.
 2. **Flash it** over USB: `python build.py --erase --upload`.
 3. **Connect to it**: join the Wi-Fi network `WLED-AP` (password `wled1234`) and open
    <http://4.3.2.1>.
@@ -80,7 +81,7 @@ same result can be entered by hand:
 | Where in WLED | Setting |
 |---|---|
 | Config > LED & Hardware | WS281x, GRB, length `504`, data GPIO `16`, maximum current `3000` mA, *Apply preset* `1` *at boot* |
-| Config > Usermods > staircase | Enabled ticked, Segment Delay Ms `150`, On Time S `30`, TopPIRorTrigger Pin `17`, BottomPIRorTrigger Pin `4`, ultrasound boxes and Toggle On Off not ticked, Echo pins unused |
+| Config > Usermods > staircase | Enabled ticked, Segment Delay Ms `150`, On Time S `10`, TopPIRorTrigger Pin `17`, BottomPIRorTrigger Pin `19`, ultrasound boxes and Toggle On Off not ticked, Echo pins unused |
 | Config > Time & Macros | *Get time from NTP server* ticked, time zone `EET/EEST`, latitude `49.84` N, longitude `24.03` E |
 | Config > Time & Macros, timers | Sunset, offset 0, preset `2`, all weekdays. Sunrise, offset 0, preset `3`, all weekdays |
 | Presets | `presets.json` holds them all; they cannot reasonably be typed in by hand |
@@ -135,6 +136,7 @@ Before committing it, empty the `"ins"` list under `"nw"` and delete every `"psk
 |---|---|
 | Light runs towards you | Swap the two sensor pins in **Config > Usermods**. |
 | Steps never switch off | They stay lit while either sensor reports motion, plus *On Time S*. Turn the hold-time trimmer on the sensor to minimum. A sensor pin with nothing connected also reads as motion, because the usermod enables the pull-up. |
+| One sensor never triggers, or its reading never changes | Watch the live readings (see "Using it") while moving the wire. A pin with nothing connected must read `true`, and `false` when joined to GND. If it does not, that GPIO is damaged: move the wire to another free pin and set it in **Config > Usermods**. This is why `D19` is used and not `D4`, which was dead on the first board. |
 | Nothing lights up | The WLED power button is off, the usermod is not enabled, or the 14 segments are missing (preset 1 is not applied at boot). A run only starts when exactly one sensor is HIGH, so two unconnected pins never trigger. |
 | LEDs are dim | The 3000 mA limit caps brightness when many steps are lit. Raise *Maximum PSU Current* under **Config > LED & Hardware** only if the power supply and wiring can deliver it. |
 | git: `unable to get local issuer certificate` | Antivirus HTTPS scanning. `build.py` handles its own downloads; for your own git commands run `git config --global http.sslBackend schannel` once. |

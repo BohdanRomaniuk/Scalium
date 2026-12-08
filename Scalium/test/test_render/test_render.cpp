@@ -1,0 +1,378 @@
+// Effects, fades, the power limit and the settings table.
+
+#include <unity.h>
+
+#include <cmath>
+#include <cstring>
+#include <vector>
+
+#include "stairs/effects.h"
+#include "stairs/noise.h"
+#include "stairs/renderer.h"
+#include "stairs/settings.h"
+
+using namespace stairs;
+
+namespace {
+
+constexpr uint8_t kSteps = 14;
+constexpr uint16_t kLedsPerStep = 36;
+constexpr uint16_t kLeds = kSteps * kLedsPerStep;
+
+FrameInfo frameAt(float t, int8_t direction = 1, uint32_t seed = 7) {
+  FrameInfo frame;
+  frame.t = t;
+  frame.steps = kSteps;
+  frame.direction = direction;
+  frame.warmth = 0.5f;
+  frame.seed = seed;
+  return frame;
+}
+
+template <typename Check>
+void forEveryEffectAndLed(Check check) {
+  const float times[] = {0.0f, 0.37f, 5.2f, 61.9f, 900.4f, 4095.5f};
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    for (float t : times) {
+      for (int8_t direction = -1; direction <= 1; direction += 2) {
+        const FrameInfo frame = frameAt(t, direction, 1234u + e);
+        for (uint8_t step = 0; step < kSteps; ++step) {
+          for (int i = 0; i < kLedsPerStep; ++i) {
+            const float across = 2.0f * float(i) / float(kLedsPerStep - 1) - 1.0f;
+            check(EffectId(e), frame, step, effectColor(EffectId(e), frame, step, across));
+          }
+        }
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- effects
+
+void test_every_effect_has_a_name() {
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    TEST_ASSERT_TRUE(std::strlen(effectName(EffectId(e))) > 0);
+  }
+}
+
+// "Warm" has a checkable meaning: never more green than red, never more blue than green.
+void test_every_effect_is_warm_and_in_range() {
+  forEveryEffectAndLed([](EffectId id, const FrameInfo&, uint8_t, Color c) {
+    const char* name = effectName(id);
+    TEST_ASSERT_TRUE_MESSAGE(c.r >= 0.0f && c.r <= 255.0f, name);
+    TEST_ASSERT_TRUE_MESSAGE(c.g >= 0.0f && c.g <= c.r, name);
+    TEST_ASSERT_TRUE_MESSAGE(c.b >= 0.0f && c.b <= c.g, name);
+  });
+}
+
+// "Calm": no LED may ever be close to dark while its step is lit, and none may jump.
+void test_every_effect_is_calm() {
+  forEveryEffectAndLed([](EffectId id, const FrameInfo&, uint8_t, Color c) {
+    TEST_ASSERT_TRUE_MESSAGE(c.r >= 100.0f, effectName(id));
+  });
+
+  // From one picture to the next (20 ms later) no channel moves by more than 3 of 255.
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    for (float t = 10.0f; t < 14.0f; t += 0.02f) {
+      const FrameInfo a = frameAt(t), b = frameAt(t + 0.02f);
+      for (uint8_t step = 0; step < kSteps; ++step) {
+        for (float across = -1.0f; across <= 1.0f; across += 0.25f) {
+          const Color ca = effectColor(EffectId(e), a, step, across);
+          const Color cb = effectColor(EffectId(e), b, step, across);
+          TEST_ASSERT_FLOAT_WITHIN_MESSAGE(3.0f, ca.r, cb.r, effectName(EffectId(e)));
+          TEST_ASSERT_FLOAT_WITHIN_MESSAGE(3.0f, ca.g, cb.g, effectName(EffectId(e)));
+          TEST_ASSERT_FLOAT_WITHIN_MESSAGE(3.0f, ca.b, cb.b, effectName(EffectId(e)));
+        }
+      }
+    }
+  }
+}
+
+// The effect clock restarts every 4096 s. The picture just before the restart must be
+// the picture just after it, or the stairs would visibly jump once an hour.
+void test_effects_are_seamless_when_the_clock_restarts() {
+  const float justBefore = float(kEffectClockWrapS) - 0.004f;
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    const FrameInfo a = frameAt(justBefore), b = frameAt(0.0f);
+    for (uint8_t step = 0; step < kSteps; ++step) {
+      for (float across = -1.0f; across <= 1.0f; across += 0.125f) {
+        const Color ca = effectColor(EffectId(e), a, step, across);
+        const Color cb = effectColor(EffectId(e), b, step, across);
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, ca.r, cb.r, effectName(EffectId(e)));
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, ca.g, cb.g, effectName(EffectId(e)));
+        TEST_ASSERT_FLOAT_WITHIN_MESSAGE(2.0f, ca.b, cb.b, effectName(EffectId(e)));
+      }
+    }
+  }
+}
+
+void test_noise_is_smooth_bounded_and_repeats() {
+  float lowest = 1.0f, highest = 0.0f;
+  for (float x = -20.0f; x < 20.0f; x += 0.013f) {
+    const float v = noise2(x, x * 0.7f + 3.0f, 5);
+    TEST_ASSERT_TRUE(v >= 0.0f && v <= 1.0f);
+    TEST_ASSERT_FLOAT_WITHIN(0.03f, v, noise2(x + 0.013f, (x + 0.013f) * 0.7f + 3.0f, 5));
+    TEST_ASSERT_FLOAT_WITHIN(1e-4f, v, noise2(x + float(kNoisePeriod), x * 0.7f + 3.0f, 5));
+    lowest = v < lowest ? v : lowest;
+    highest = v > highest ? v : highest;
+  }
+  TEST_ASSERT_TRUE(lowest < 0.2f && highest > 0.8f);  // it really varies
+  TEST_ASSERT_TRUE(std::fabs(noise2(3.3f, 4.4f, 1) - noise2(3.3f, 4.4f, 2)) > 1e-3f);
+}
+
+void test_warmth_moves_warm_white_towards_amber() {
+  FrameInfo frame = frameAt(0.0f);
+  frame.warmth = 0.0f;
+  const Color light = effectColor(EffectId::WarmWhite, frame, 0, 0.0f);
+  frame.warmth = 1.0f;
+  const Color deep = effectColor(EffectId::WarmWhite, frame, 0, 0.0f);
+  TEST_ASSERT_TRUE(deep.g < light.g);
+  TEST_ASSERT_TRUE(deep.b < light.b);
+}
+
+// The wave of Golden Tide must travel with the walker.
+void test_golden_tide_follows_the_walker() {
+  auto brightestStep = [](float t, int8_t direction) {
+    const FrameInfo frame = frameAt(t, direction);
+    int best = 0;
+    float bestValue = -1.0f;
+    for (uint8_t step = 0; step < 9; ++step) {  // one wavelength
+      const float value = effectColor(EffectId::GoldenTide, frame, step, 0.0f).g;
+      if (value > bestValue) {
+        bestValue = value;
+        best = step;
+      }
+    }
+    return best;
+  };
+  // Upwards walk: a crest sits at step 3 at t = 3.11 s and at step 5 about a second later.
+  const int up0 = brightestStep(3.11f, 1), up1 = brightestStep(4.3f, 1);
+  TEST_ASSERT_TRUE(up1 > up0);
+  const int down0 = brightestStep(3.11f, -1), down1 = brightestStep(4.3f, -1);
+  TEST_ASSERT_TRUE(down1 < down0);
+}
+
+// ---------------------------------------------------------------- fades and pixels
+
+void test_layout() {
+  const Layout layout = Layout::uniform(kSteps, kLedsPerStep);
+  TEST_ASSERT_EQUAL(kSteps, layout.steps);
+  TEST_ASSERT_EQUAL(kLeds, layout.leds);
+  TEST_ASSERT_EQUAL(0, layout.first[0]);
+  TEST_ASSERT_EQUAL(13 * 36, layout.first[13]);
+  TEST_ASSERT_EQUAL(36, layout.count[13]);
+}
+
+void test_step_fades_in_from_the_middle_and_out_again() {
+  Renderer renderer(Layout::uniform(kSteps, kLedsPerStep));
+  std::vector<uint8_t> rgb(kLeds * 3, 0xAA);
+  bool lit[kMaxSteps] = {};
+  const FrameInfo frame = frameAt(1.0f);
+
+  renderer.render(EffectId::WarmWhite, frame, 1.0f, rgb.data());
+  for (uint8_t value : rgb) TEST_ASSERT_EQUAL(0, value);
+  TEST_ASSERT_TRUE(renderer.dark());
+
+  // Step 2 is switched on with a 400 ms fade. After 160 ms the middle glows, the ends
+  // are still dark.
+  lit[2] = true;
+  for (int ms = 0; ms < 160; ms += 20) renderer.advance(lit, 20, 400, 700);
+  renderer.render(EffectId::WarmWhite, frame, 1.0f, rgb.data());
+  const uint8_t* step2 = rgb.data() + 2 * kLedsPerStep * 3;
+  TEST_ASSERT_TRUE(step2[18 * 3] > 0);
+  TEST_ASSERT_EQUAL(0, step2[0]);
+  TEST_ASSERT_EQUAL(0, step2[35 * 3]);
+  TEST_ASSERT_FALSE(renderer.dark());
+  // Its neighbours are untouched.
+  TEST_ASSERT_EQUAL(0, rgb[1 * kLedsPerStep * 3 + 18 * 3]);
+  TEST_ASSERT_EQUAL(0, rgb[3 * kLedsPerStep * 3 + 18 * 3]);
+
+  // Brightness only ever rises during the fade-in, for the middle and for the end.
+  int lastMiddle = step2[18 * 3], lastEnd = step2[0];
+  for (int ms = 160; ms < 460; ms += 20) {
+    renderer.advance(lit, 20, 400, 700);
+    renderer.render(EffectId::WarmWhite, frame, 1.0f, rgb.data());
+    TEST_ASSERT_TRUE(step2[18 * 3] >= lastMiddle);
+    TEST_ASSERT_TRUE(step2[0] >= lastEnd);
+    lastMiddle = step2[18 * 3];
+    lastEnd = step2[0];
+  }
+  // Fully on: every LED of the step shows the same warm white, at full red.
+  TEST_ASSERT_EQUAL_FLOAT(1.0f, renderer.level(2));
+  for (int i = 0; i < kLedsPerStep; ++i) {
+    TEST_ASSERT_EQUAL(255, step2[i * 3]);
+    TEST_ASSERT_INT_WITHIN(1, 155, step2[i * 3 + 1]);
+    TEST_ASSERT_INT_WITHIN(1, 65, step2[i * 3 + 2]);
+  }
+
+  // And back to dark in 700 ms.
+  lit[2] = false;
+  for (int ms = 0; ms < 680; ms += 20) renderer.advance(lit, 20, 400, 700);
+  TEST_ASSERT_FALSE(renderer.dark());
+  renderer.advance(lit, 40, 400, 700);
+  TEST_ASSERT_TRUE(renderer.dark());
+  renderer.render(EffectId::WarmWhite, frame, 1.0f, rgb.data());
+  for (uint8_t value : rgb) TEST_ASSERT_EQUAL(0, value);
+}
+
+void test_brightness_scales_the_picture() {
+  Renderer renderer(Layout::uniform(kSteps, kLedsPerStep));
+  std::vector<uint8_t> rgb(kLeds * 3);
+  bool lit[kMaxSteps];
+  for (bool& step : lit) step = true;
+  renderer.advance(lit, 1000, 0, 0);
+
+  renderer.render(EffectId::WarmWhite, frameAt(0.0f), 0.12f, rgb.data());
+  // 255, 155, 65 at 12 % is 30.6, 18.6, 7.8. No LED may be off by more than one level,
+  // and the average over the strip must hit the wanted value closely.
+  double sum[3] = {0, 0, 0};
+  for (int i = 0; i < kLeds; ++i) {
+    TEST_ASSERT_INT_WITHIN(1, 30, rgb[i * 3]);
+    TEST_ASSERT_INT_WITHIN(1, 18, rgb[i * 3 + 1]);
+    TEST_ASSERT_INT_WITHIN(1, 7, rgb[i * 3 + 2]);
+    for (int c = 0; c < 3; ++c) sum[c] += rgb[i * 3 + c];
+  }
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 30.6f, float(sum[0] / kLeds));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 18.6f, float(sum[1] / kLeds));
+  TEST_ASSERT_FLOAT_WITHIN(0.1f, 7.8f, float(sum[2] / kLeds));
+
+  renderer.render(EffectId::WarmWhite, frameAt(0.0f), 0.0f, rgb.data());
+  for (uint8_t value : rgb) TEST_ASSERT_EQUAL(0, value);
+}
+
+// ---------------------------------------------------------------- power
+
+float currentOf(const std::vector<uint8_t>& rgb, const PowerModel& model) {
+  uint32_t sum = 0;
+  for (uint8_t value : rgb) sum += value;
+  return model.controllerMa + float(rgb.size() / 3) * model.ledIdleMa +
+         float(sum) * model.ledFullMa / (3.0f * 255.0f);
+}
+
+void test_power_limit_leaves_a_modest_picture_alone() {
+  const PowerModel model;
+  std::vector<uint8_t> rgb(kLeds * 3);
+  for (int i = 0; i < kLeds; ++i) {
+    rgb[i * 3] = 30;
+    rgb[i * 3 + 1] = 18;
+    rgb[i * 3 + 2] = 7;
+  }
+  const std::vector<uint8_t> before = rgb;
+  const PowerResult result = limitPower(rgb.data(), kLeds, model);
+  TEST_ASSERT_FALSE(result.limited);
+  TEST_ASSERT_TRUE(rgb == before);
+  TEST_ASSERT_FLOAT_WITHIN(1.0f, currentOf(rgb, model), result.estimatedMa);
+  TEST_ASSERT_TRUE(result.estimatedMa < model.supplyMa);
+}
+
+// Whatever the effect and the brightness, the picture sent to the strip must never need
+// more than the supply can give.
+void test_power_limit_always_holds() {
+  const PowerModel model;
+  Renderer renderer(Layout::uniform(kSteps, kLedsPerStep));
+  std::vector<uint8_t> rgb(kLeds * 3);
+  bool lit[kMaxSteps];
+  for (bool& step : lit) step = true;
+  renderer.advance(lit, 1000, 0, 0);
+
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    for (float brightness : {0.05f, 0.12f, 0.3f, 1.0f}) {
+      renderer.render(EffectId(e), frameAt(12.3f), brightness, rgb.data());
+      const float wanted = currentOf(rgb, model);
+      const PowerResult result = limitPower(rgb.data(), kLeds, model);
+      TEST_ASSERT_TRUE_MESSAGE(currentOf(rgb, model) <= model.supplyMa, effectName(EffectId(e)));
+      TEST_ASSERT_FLOAT_WITHIN(1.0f, currentOf(rgb, model), result.estimatedMa);
+      TEST_ASSERT_EQUAL(wanted > model.supplyMa, result.limited);
+      if (result.limited) {
+        // Dimmed, but not more than needed: within 3 % of the full budget.
+        TEST_ASSERT_TRUE(result.estimatedMa > model.supplyMa * 0.97f);
+      }
+    }
+  }
+
+  // Worst case: everything full white (30 A unlimited).
+  std::memset(rgb.data(), 255, rgb.size());
+  const PowerResult result = limitPower(rgb.data(), kLeds, model);
+  TEST_ASSERT_TRUE(result.limited);
+  TEST_ASSERT_TRUE(currentOf(rgb, model) <= model.supplyMa);
+}
+
+void test_power_limit_with_no_budget_goes_dark() {
+  PowerModel model;
+  model.supplyMa = 100.0f;  // less than the strip needs just to idle
+  std::vector<uint8_t> rgb(kLeds * 3, 200);
+  limitPower(rgb.data(), kLeds, model);
+  for (uint8_t value : rgb) TEST_ASSERT_EQUAL(0, value);
+}
+
+// ---------------------------------------------------------------- settings
+
+void test_settings_defaults_and_limits() {
+  Settings settings;
+  TEST_ASSERT_EQUAL(int(Mode::Auto), int(settings.mode()));
+  TEST_ASSERT_EQUAL(2500, settings.get(Setting::ExitDelayMs));
+  TEST_ASSERT_EQUAL(15, settings.get(Setting::IdleTimeoutS));
+  TEST_ASSERT_EQUAL_DOUBLE(49.84, settings.latitude());
+  TEST_ASSERT_EQUAL_DOUBLE(24.03, settings.longitude());
+
+  for (uint8_t i = 0; i < kSettingCount; ++i) {
+    const SettingInfo& info = settingInfo(Setting(i));
+    TEST_ASSERT_TRUE_MESSAGE(info.lowest <= info.initial && info.initial <= info.highest, info.key);
+    TEST_ASSERT_TRUE_MESSAGE(std::strlen(info.key) <= 15, info.key);
+    TEST_ASSERT_EQUAL(i, int(settingByKey(info.key)));
+    for (uint8_t j = 0; j < i; ++j) {
+      TEST_ASSERT_TRUE_MESSAGE(std::strcmp(info.key, settingInfo(Setting(j)).key) != 0, info.key);
+    }
+  }
+  TEST_ASSERT_EQUAL(kSettingCount, int(settingByKey("nope")));
+  TEST_ASSERT_EQUAL(kEffectCount - 1, settingInfo(Setting::Effect).highest);
+
+  TEST_ASSERT_TRUE(settings.set(Setting::Brightness, 500));
+  TEST_ASSERT_EQUAL(100, settings.get(Setting::Brightness));
+  TEST_ASSERT_TRUE(settings.set(Setting::Brightness, -3));
+  TEST_ASSERT_EQUAL(1, settings.get(Setting::Brightness));
+  TEST_ASSERT_FALSE(settings.set(Setting::Brightness, 1));
+}
+
+void test_parse_int() {
+  int32_t value = 99;
+  TEST_ASSERT_TRUE(parseInt("0", value));
+  TEST_ASSERT_EQUAL(0, value);
+  TEST_ASSERT_TRUE(parseInt("-120", value));
+  TEST_ASSERT_EQUAL(-120, value);
+  TEST_ASSERT_TRUE(parseInt("1800000", value));
+  TEST_ASSERT_EQUAL(1800000, value);
+  TEST_ASSERT_FALSE(parseInt("", value));
+  TEST_ASSERT_FALSE(parseInt("-", value));
+  TEST_ASSERT_FALSE(parseInt("12a", value));
+  TEST_ASSERT_FALSE(parseInt(" 12", value));
+  TEST_ASSERT_FALSE(parseInt("1.5", value));
+  TEST_ASSERT_FALSE(parseInt("99999999999", value));
+  TEST_ASSERT_FALSE(parseInt(nullptr, value));
+  TEST_ASSERT_EQUAL(1800000, value);  // untouched by the failures
+}
+
+}  // namespace
+
+void setUp() {}
+void tearDown() {}
+
+int main() {
+  UNITY_BEGIN();
+  RUN_TEST(test_every_effect_has_a_name);
+  RUN_TEST(test_every_effect_is_warm_and_in_range);
+  RUN_TEST(test_every_effect_is_calm);
+  RUN_TEST(test_effects_are_seamless_when_the_clock_restarts);
+  RUN_TEST(test_noise_is_smooth_bounded_and_repeats);
+  RUN_TEST(test_warmth_moves_warm_white_towards_amber);
+  RUN_TEST(test_golden_tide_follows_the_walker);
+  RUN_TEST(test_layout);
+  RUN_TEST(test_step_fades_in_from_the_middle_and_out_again);
+  RUN_TEST(test_brightness_scales_the_picture);
+  RUN_TEST(test_power_limit_leaves_a_modest_picture_alone);
+  RUN_TEST(test_power_limit_always_holds);
+  RUN_TEST(test_power_limit_with_no_budget_goes_dark);
+  RUN_TEST(test_settings_defaults_and_limits);
+  RUN_TEST(test_parse_int);
+  return UNITY_END();
+}

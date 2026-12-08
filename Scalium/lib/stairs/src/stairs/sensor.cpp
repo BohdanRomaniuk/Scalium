@@ -1,0 +1,50 @@
+#include "stairs/sensor.h"
+
+namespace stairs {
+
+void MotionSensor::update(bool rawHigh, uint32_t nowMs) {
+  triggered_ = false;
+  raw_ = rawHigh;
+
+  if (!started_) {
+    // Whatever the pin shows at power-up is the starting point, not an event. A sensor
+    // that is already high (it is still warming up, or someone is standing there) must
+    // not light the stairs the moment the controller boots.
+    started_ = true;
+    high_ = rawHigh;
+    stableSinceMs_ = nowMs;
+    highSinceMs_ = nowMs;
+  }
+
+  // stableSinceMs_ marks the last moment the pin agreed with the filtered level. Once the
+  // pin has disagreed for long enough, the filtered level follows it.
+  if (rawHigh == high_) {
+    stableSinceMs_ = nowMs;
+  } else if (nowMs - stableSinceMs_ >= (rawHigh ? timing_.onMs : timing_.offMs)) {
+    high_ = rawHigh;
+    if (high_) {
+      highSinceMs_ = nowMs;
+      triggered_ = true;
+    } else {
+      // From when the pin really went high (onMs before it was believed) to when it
+      // really went low (stableSinceMs_).
+      lastPulseMs_ = stableSinceMs_ - highSinceMs_ + timing_.onMs;
+      stuck_ = false;
+    }
+    stableSinceMs_ = nowMs;
+  }
+
+  if (high_ && !stuck_ && nowMs - highSinceMs_ >= timing_.stuckMs) stuck_ = true;
+
+  if (simulated_) {
+    simulated_ = false;
+    triggered_ = true;
+  }
+
+  if (triggered_) {
+    lastTriggerMs_ = nowMs;
+    ++triggerCount_;
+  }
+}
+
+}  // namespace stairs

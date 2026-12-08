@@ -1,0 +1,512 @@
+#include <Arduino.h>
+
+#include <Update.h>
+#include <WebServer.h>
+#include <WiFi.h>
+
+#include <ctime>
+
+#include "boot_guard.h"
+#include "config.h"
+#include "network.h"
+#include "shared.h"
+#include "stairs/engine.h"
+#include "stairs/request_guard.h"
+#include "storage.h"
+#include "web_page.h"
+
+// The API behind the web page.
+//
+//   GET  /                the page
+//   GET  /api/status      what the stairs are doing right now
+//   GET  /api/settings    all settings with their allowed ranges
+//   POST /api/settings    change settings: key=value pairs, keys as in settings.h
+//   POST /api/trigger     end=first|last: act as if that sensor had fired
+//   GET  /api/networks    Wi-Fi networks in range
+//   POST /api/wifi        name=...&password=...: store and restart
+//   POST /api/password    password=...: protect changes (empty removes the protection)
+//   POST /api/restart
+//   POST /update          new firmware as a file upload
+//
+// Two rules keep a web page from somewhere else on the internet, opened on a phone in the
+// same Wi-Fi, from reconfiguring or reflashing the controller behind the user's back:
+//
+//   - Everything that changes something must carry the header "X-Requested-With: scalium".
+//     A foreign page cannot add that header to a request it sends here.
+//   - Every request must be addressed to the controller by its number or its own name,
+//     see addressedToController().
+
+namespace web {
+
+namespace {
+
+constexpr char kRequiredHeader[] = "X-Requested-With";
+constexpr char kRequiredValue[] = "scalium";
+constexpr char kAdminUser[] = "admin";
+constexpr char kJson[] = "application/json";
+constexpr char kText[] = "text/plain";
+
+WebServer server(80);
+String adminPassword;
+
+enum class Upload : uint8_t { None, Refused, Running, Received, Failed };
+Upload uploadState = Upload::None;
+
+// Builds JSON text. Takes care of commas and of escaping.
+class Json {
+ public:
+  explicit Json(size_t expectedLength) { text_.reserve(expectedLength); }
+
+  Json& object(const char* key = nullptr) { return open(key, '{'); }
+  Json& array(const char* key = nullptr) { return open(key, '['); }
+  Json& endObject() { return close('}'); }
+  Json& endArray() { return close(']'); }
+
+  Json& add(const char* key, bool value) { return raw(key, value ? "true" : "false"); }
+  Json& add(const char* key, int32_t value) { return raw(key, String(value).c_str()); }
+  Json& add(const char* key, uint32_t value) { return raw(key, String(value).c_str()); }
+  Json& add(const char* key, int64_t value) {
+    char buffer[24];
+    snprintf(buffer, sizeof(buffer), "%lld", static_cast<long long>(value));
+    return raw(key, buffer);
+  }
+  Json& add(const char* key, const char* value) {
+    start(key);
+    quoted(value);
+    return *this;
+  }
+  Json& add(const char* key, const String& value) { return add(key, value.c_str()); }
+
+  const String& text() const { return text_; }
+
+ private:
+  void start(const char* key) {
+    if (needComma_) text_ += ',';
+    needComma_ = true;
+    if (key != nullptr) {
+      quoted(key);
+      text_ += ':';
+    }
+  }
+  Json& raw(const char* key, const char* value) {
+    start(key);
+    text_ += value;
+    return *this;
+  }
+  Json& open(const char* key, char bracket) {
+    start(key);
+    text_ += bracket;
+    needComma_ = false;
+    return *this;
+  }
+  Json& close(char bracket) {
+    text_ += bracket;
+    needComma_ = true;
+    return *this;
+  }
+  void quoted(const char* value) {
+    text_ += '"';
+    for (const char* p = value; *p != '\0'; ++p) {
+      const unsigned char c = static_cast<unsigned char>(*p);
+      if (c == '"' || c == '\\') {
+        text_ += '\\';
+        text_ += char(c);
+      } else if (c < 0x20) {
+        char escaped[8];
+        snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+        text_ += escaped;
+      } else {
+        text_ += char(c);
+      }
+    }
+    text_ += '"';
+  }
+
+  String text_;
+  bool needComma_ = false;
+};
+
+const char* phaseName(stairs::Phase phase) {
+  switch (phase) {
+    case stairs::Phase::Active:    return "active";
+    case stairs::Phase::ExitDelay: return "leaving";
+    case stairs::Phase::SweepOff:  return "switching_off";
+    case stairs::Phase::Idle:      break;
+  }
+  return "idle";
+}
+
+const char* reasonName(stairs::ArmReason reason) {
+  switch (reason) {
+    case stairs::ArmReason::Night:           return "night";
+    case stairs::ArmReason::Day:             return "day";
+    case stairs::ArmReason::WaitingForClock: return "waiting_for_clock";
+    case stairs::ArmReason::NoClock:         return "no_clock";
+    case stairs::ArmReason::AnyTime:         return "any_time";
+    case stairs::ArmReason::AlwaysOn:        return "always_on";
+    case stairs::ArmReason::SwitchedOff:     break;
+  }
+  return "off";
+}
+
+const char* eventName(stairs::WalkEventType type) {
+  switch (type) {
+    case stairs::WalkEventType::Started:      return "started";
+    case stairs::WalkEventType::Ignored:      return "ignored";
+    case stairs::WalkEventType::Joined:       return "joined";
+    case stairs::WalkEventType::BothEnds:     return "both_ends";
+    case stairs::WalkEventType::Arrived:      return "arrived";
+    case stairs::WalkEventType::ArrivedAgain: return "arrived_again";
+    case stairs::WalkEventType::CameBack:     return "came_back";
+    case stairs::WalkEventType::Noted:        return "noted";
+    case stairs::WalkEventType::GoingDark:    return "going_dark";
+    case stairs::WalkEventType::TimedOut:     return "timed_out";
+  }
+  return "";
+}
+
+void sendJson(const Json& json) { server.send(200, kJson, json.text()); }
+void sendOk() { server.send(200, kJson, "{\"ok\":true}"); }
+void sendError(int code, const char* message) { server.send(code, kText, message); }
+
+// True if the request was sent to the controller's own address or name, and not to a
+// foreign site whose name has been pointed here (see stairs/request_guard.h).
+bool addressedToController() {
+  return stairs::hostIsOwn(server.hostHeader().c_str(), config::kHostname);
+}
+
+// Send the browser to the controller's page under the controller's own address.
+void redirectToOwnAddress() {
+  server.sendHeader("Location", "http://" + server.client().localIP().toString() + "/");
+  server.send(302, kText, "");
+}
+
+// For requests that only read. Answers the request itself when it returns false.
+bool mayRead() {
+  if (addressedToController()) return true;
+  redirectToOwnAddress();
+  return false;
+}
+
+// For requests that change something: they must come from the Scalium page and, if a
+// password is set, from somebody who knows it. Answers the request itself when it
+// returns false.
+bool mayChange() {
+  if (!addressedToController() || server.header(kRequiredHeader) != kRequiredValue) {
+    sendError(403, "Changes are only accepted from the Scalium page.");
+    return false;
+  }
+  if (!adminPassword.isEmpty() && !server.authenticate(kAdminUser, adminPassword.c_str())) {
+    server.requestAuthentication(BASIC_AUTH, "Scalium", "Password required.");
+    return false;
+  }
+  return true;
+}
+
+void handlePage() {
+  if (mayRead()) server.send_P(200, "text/html; charset=utf-8", kWebPage);
+}
+
+void handleStatus() {
+  if (!mayRead()) return;
+  const Status snapshot = shared.status();
+  const stairs::EngineState& status = snapshot.engine;
+  const bool connected = WiFi.status() == WL_CONNECTED;
+
+  Json json(2800);
+  json.object();
+  json.add("version", SCALIUM_VERSION);
+  json.add("uptime", snapshot.uptimeS);
+  json.add("upMs", int64_t(status.uptimeMs));
+  json.add("start", bootguard::startReason());
+  json.add("heap", uint32_t(ESP.getFreeHeap()));
+  json.add("heapLow", uint32_t(ESP.getMinFreeHeap()));
+  json.add("locked", !adminPassword.isEmpty());
+  json.add("time", int64_t(time(nullptr)));
+  json.add("clockSet", status.clockSet);
+  json.add("armed", status.armed);
+  json.add("reason", reasonName(status.reason));
+
+  json.object("sun");
+  if (status.clockSet) {
+    json.add("down", status.sun.down);
+    if (status.sun.hasPrevious) {
+      json.object("previous").add("t", status.sun.previousUtc).add("sunset", status.sun.previousIsSunset).endObject();
+    }
+    if (status.sun.hasNext) {
+      json.object("next").add("t", status.sun.nextUtc).add("sunset", status.sun.nextIsSunset).endObject();
+    }
+  }
+  json.endObject();
+
+  json.add("phase", phaseName(status.phase));
+  json.add("direction", int32_t(status.direction));
+  json.add("occupants", uint32_t(status.occupants));
+  json.add("twoWay", status.twoWay);
+  json.add("walks", status.walks);
+  char lit[stairs::kMaxSteps + 1];
+  for (uint8_t i = 0; i < config::kSteps; ++i) lit[i] = (status.litMask >> i) & 1u ? '1' : '0';
+  lit[config::kSteps] = '\0';
+  json.add("lit", lit);
+  json.add("glowing", status.glowing);
+  json.add("effect", uint32_t(status.effect));
+  json.add("mA", int32_t(status.currentMa + 0.5f));
+  json.add("limitMa", int32_t(config::kSupplyLimitMa));
+  json.add("limited", status.powerLimited);
+  json.add("shown", int32_t(status.brightnessShown * 1000.0f + 0.5f));  // tenths of a percent
+
+  json.array("sensors");
+  for (const stairs::SensorState& sensor : status.sensor) {
+    json.object()
+        .add("active", sensor.active)
+        .add("raw", sensor.raw)
+        .add("stuck", sensor.stuck)
+        .add("triggers", sensor.triggers)
+        .add("ago", sensor.sinceTriggerS)
+        .add("pulse", sensor.lastPulseMs)
+        .endObject();
+  }
+  json.endArray();
+
+  // The latest decisions, newest first; "at" is on the same clock as "upMs".
+  json.array("events");
+  for (uint8_t i = 0; i < status.eventCount; ++i) {
+    const stairs::EventRecord& event = status.events[i];
+    json.object()
+        .add("at", int64_t(event.atMs))
+        .add("type", eventName(event.type))
+        .add("end", int32_t(event.end))
+        .add("n", uint32_t(event.count))
+        .endObject();
+  }
+  json.endArray();
+
+  json.object("wifi");
+  json.add("connected", connected);
+  json.add("setup", network::setupNetworkOpen());
+  json.add("name", network::wifiName());
+  if (connected) {
+    json.add("ip", WiFi.localIP().toString());
+    json.add("rssi", int32_t(WiFi.RSSI()));
+  }
+  json.endObject();
+
+  json.endObject();
+  sendJson(json);
+}
+
+void sendSettings(const stairs::Settings& settings) {
+  Json json(900);
+  json.object();
+  json.object("values");
+  for (uint8_t i = 0; i < stairs::kSettingCount; ++i) {
+    json.add(stairs::settingInfo(stairs::Setting(i)).key, settings.get(stairs::Setting(i)));
+  }
+  json.endObject();
+  json.object("range");
+  for (uint8_t i = 0; i < stairs::kSettingCount; ++i) {
+    const stairs::SettingInfo& info = stairs::settingInfo(stairs::Setting(i));
+    json.array(info.key);
+    json.add(nullptr, info.lowest).add(nullptr, info.highest);
+    json.endArray();
+  }
+  json.endObject();
+  json.array("effects");
+  for (uint8_t i = 0; i < stairs::kEffectCount; ++i) {
+    json.add(nullptr, stairs::effectName(stairs::EffectId(i)));
+  }
+  json.endArray();
+  json.endObject();
+  sendJson(json);
+}
+
+void handleGetSettings() {
+  if (mayRead()) sendSettings(shared.settings());
+}
+
+void handlePostSettings() {
+  if (!mayChange()) return;
+
+  stairs::Settings settings = shared.settings();
+  // Check everything first: either the whole request is applied or none of it.
+  for (int i = 0; i < server.args(); ++i) {
+    const String name = server.argName(i);
+    if (name == "plain") continue;  // the server's own name for a raw request body
+    const stairs::Setting setting = stairs::settingByKey(name.c_str());
+    int32_t value = 0;
+    if (setting == stairs::Setting::Count || !stairs::parseInt(server.arg(i).c_str(), value)) {
+      sendError(400, ("Not understood: " + name).c_str());
+      return;
+    }
+    settings.set(setting, value);
+  }
+  storage::saveSettings(settings);
+  shared.setSettings(settings);
+  sendSettings(settings);
+}
+
+void handleTrigger() {
+  if (!mayChange()) return;
+  const String end = server.arg("end");
+  if (end == "first") {
+    shared.simulate[0] = true;
+  } else if (end == "last") {
+    shared.simulate[1] = true;
+  } else {
+    sendError(400, "end must be first or last");
+    return;
+  }
+  sendOk();
+}
+
+void handleNetworks() {
+  if (!mayRead()) return;
+  const int16_t found = WiFi.scanComplete();
+  Json json(600);
+  json.object();
+  if (found < 0) {
+    if (found == WIFI_SCAN_FAILED) WiFi.scanNetworks(true);  // not running: start one
+    json.add("scanning", true);
+  } else {
+    json.add("scanning", false);
+    json.array("networks");
+    for (int16_t i = 0; i < found && i < 20; ++i) {
+      const String name = WiFi.SSID(i);
+      bool seen = name.isEmpty();
+      for (int16_t j = 0; j < i && !seen; ++j) seen = WiFi.SSID(j) == name;
+      if (seen) continue;  // hidden network, or a second access point of one already listed
+      json.object().add("name", name).add("rssi", int32_t(WiFi.RSSI(i))).endObject();
+    }
+    json.endArray();
+    WiFi.scanDelete();
+  }
+  json.endObject();
+  sendJson(json);
+}
+
+void handleWifi() {
+  if (!mayChange()) return;
+  const String name = server.arg("name");
+  const String password = server.arg("password");
+  if (name.isEmpty() || name.length() > 32) {
+    sendError(400, "The network name must have 1 to 32 characters.");
+    return;
+  }
+  if (!password.isEmpty() && (password.length() < 8 || password.length() > 63)) {
+    sendError(400, "A Wi-Fi password has 8 to 63 characters.");
+    return;
+  }
+  sendOk();
+  network::saveWifi(name, password);
+}
+
+void handlePassword() {
+  if (!mayChange()) return;
+  const String password = server.arg("password");
+  if (password.length() > 63) {
+    sendError(400, "The password may have up to 63 characters.");
+    return;
+  }
+  storage::saveAdminPassword(password);
+  adminPassword = password;
+  sendOk();
+}
+
+void handleRestart() {
+  if (!mayChange()) return;
+  sendOk();
+  network::restartSoon();
+}
+
+// Called repeatedly while the firmware file arrives. The new firmware is written to the
+// spare firmware slot; the running one stays untouched. Only when the whole file has
+// arrived and passed the chip's integrity check does the controller switch to it.
+void handleUpdateData() {
+  HTTPUpload& part = server.upload();
+  switch (part.status) {
+    case UPLOAD_FILE_START:
+      if (!mayChange()) {
+        uploadState = Upload::Refused;
+      } else if (Update.begin(UPDATE_SIZE_UNKNOWN)) {
+        uploadState = Upload::Running;
+        Serial.println("Firmware update started");
+      } else {
+        uploadState = Upload::Failed;
+      }
+      break;
+    case UPLOAD_FILE_WRITE:
+      if (uploadState == Upload::Running && Update.write(part.buf, part.currentSize) != part.currentSize) {
+        uploadState = Upload::Failed;
+      }
+      break;
+    case UPLOAD_FILE_END:
+      if (uploadState == Upload::Running) {
+        uploadState = Update.end(true) ? Upload::Received : Upload::Failed;
+        Serial.printf("Firmware update %s, %u bytes\n",
+                      uploadState == Upload::Received ? "received" : "failed", unsigned(part.totalSize));
+      }
+      break;
+    case UPLOAD_FILE_ABORTED:
+      if (uploadState == Upload::Running) Update.abort();
+      uploadState = Upload::None;
+      break;
+  }
+}
+
+// Called once, after the whole request has been received.
+void handleUpdateDone() {
+  const Upload outcome = uploadState;
+  uploadState = Upload::None;
+  switch (outcome) {
+    case Upload::Refused:
+      break;  // mayChange() has already answered
+    case Upload::Received:
+      server.send(200, kText, "OK");
+      network::restartSoon();
+      break;
+    case Upload::Running:  // the file was cut short
+      Update.abort();
+      sendError(400, "The firmware file did not arrive completely.");
+      break;
+    case Upload::Failed:
+      sendError(500, Update.hasError() ? Update.errorString() : "Could not start the update.");
+      break;
+    case Upload::None:
+      if (mayChange()) sendError(400, "No firmware file in the request.");
+      break;
+  }
+}
+
+void handleNotFound() {
+  if (network::setupNetworkOpen()) {
+    redirectToOwnAddress();  // on the setup network every address leads to the page
+  } else {
+    sendError(404, "Not found");
+  }
+}
+
+}  // namespace
+
+void begin() {
+  adminPassword = storage::adminPassword();
+
+  static const char* headers[] = {kRequiredHeader};
+  server.collectHeaders(headers, 1);
+
+  server.on("/", HTTP_GET, handlePage);
+  server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/settings", HTTP_GET, handleGetSettings);
+  server.on("/api/settings", HTTP_POST, handlePostSettings);
+  server.on("/api/trigger", HTTP_POST, handleTrigger);
+  server.on("/api/networks", HTTP_GET, handleNetworks);
+  server.on("/api/wifi", HTTP_POST, handleWifi);
+  server.on("/api/password", HTTP_POST, handlePassword);
+  server.on("/api/restart", HTTP_POST, handleRestart);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateData);
+  server.onNotFound(handleNotFound);
+  server.begin();
+}
+
+void poll() { server.handleClient(); }
+
+}  // namespace web

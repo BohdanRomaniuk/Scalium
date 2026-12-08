@@ -1,0 +1,122 @@
+#include "stairs/effects.h"
+
+#include <cmath>
+
+#include "stairs/noise.h"
+
+// Rule for everything in this file that changes with time.
+//
+// The effect clock restarts from zero every kEffectClockWrapS (4096) seconds. For the
+// restart to be invisible, the picture at t = 4096 must equal the picture at t = 0:
+//   - a sine wave must complete a whole number of cycles in 4096 s, and
+//   - a noise coordinate must move a whole number of kNoisePeriod (256) units in 4096 s.
+// Both hold when every speed is a multiple of 1/16 per second, so only such speeds are
+// used below (0.0625, 0.125, 0.1875, 0.25, 0.5, 1.0). The test suite checks the seam.
+
+namespace stairs {
+
+namespace {
+
+constexpr float kTau = 6.28318530718f;
+
+constexpr Color kLightWhite{255.0f, 190.0f, 110.0f};  // Warm White at warmth 0
+constexpr Color kDeepAmber{255.0f, 120.0f, 20.0f};    // Warm White at warmth 1
+constexpr Color kCandle{255.0f, 128.0f, 26.0f};
+constexpr Color kGold{255.0f, 170.0f, 48.0f};
+constexpr Color kOrange{255.0f, 96.0f, 14.0f};
+constexpr Color kDuskRed{230.0f, 44.0f, 16.0f};
+constexpr Color kCoal{110.0f, 14.0f, 0.0f};
+constexpr Color kEmber{255.0f, 58.0f, 4.0f};
+constexpr Color kAmber{255.0f, 105.0f, 12.0f};
+constexpr Color kFlame{255.0f, 150.0f, 36.0f};
+
+// Blend through a list of colours placed at the given positions (ascending, 0..1).
+Color gradient(const Color* colors, const float* positions, int count, float at) {
+  if (at <= positions[0]) return colors[0];
+  for (int i = 1; i < count; ++i) {
+    if (at <= positions[i]) {
+      const float span = positions[i] - positions[i - 1];
+      return mix(colors[i - 1], colors[i], (at - positions[i - 1]) / span);
+    }
+  }
+  return colors[count - 1];
+}
+
+Color candlelight(const FrameInfo& f, uint8_t step, float across) {
+  const float row = float(step);
+  // Two layers of brightness drift per step: a slow swell and a slightly quicker tremble.
+  const float swell = noise2(f.t * 0.25f, row * 3.1f, f.seed);
+  const float tremble = noise2(f.t * 1.0f, row * 7.3f + 40.0f, f.seed);
+  float level = 0.70f + 0.22f * swell + 0.10f * tremble;
+
+  // The brightest point of the step wanders a little left and right of the middle.
+  const float centre = (noise2(f.t * 0.5f, row * 1.7f + 90.0f, f.seed) - 0.5f) * 0.6f;
+  const float offCentre = across - centre;
+  level = clamp01(level * (1.0f - 0.22f * offCentre * offCentre));
+
+  // A dimmer flame is a redder flame.
+  Color flame = kCandle;
+  flame.g *= 0.80f + 0.20f * level;
+  flame.b *= 0.60f + 0.40f * level;
+  return scale(flame, level);
+}
+
+Color embers(const FrameInfo& f, uint8_t step, float across) {
+  const float u = across * 1.4f;
+  const float v = float(step) * 0.8f;
+  // Two noise layers sliding past each other give patches that form, drift and dissolve.
+  const float broad = noise2(u + f.t * 0.125f, v - f.t * 0.0625f, f.seed);
+  const float fine = noise2(u * 2.3f - f.t * 0.1875f, v * 1.9f + 31.7f + f.t * 0.0625f, f.seed + 1);
+  const float heat = clamp01((0.62f * broad + 0.38f * fine - 0.18f) * 1.45f);
+
+  static const Color colors[] = {kCoal, kEmber, kAmber, kFlame};
+  static const float positions[] = {0.0f, 0.45f, 0.80f, 1.0f};
+  return gradient(colors, positions, 4, heat);
+}
+
+Color sunset(const FrameInfo& f, uint8_t step, float across) {
+  float place = f.steps > 1 ? float(step) / float(f.steps - 1) : 0.0f;
+  // The whole gradient slides slowly up and down the stairs (one cycle in 16 s) ...
+  place += 0.10f * std::sin(kTau * f.t * 0.0625f);
+  // ... and a faint shimmer keeps the bands from looking drawn with a ruler.
+  place += 0.05f * (noise2(across * 0.8f + f.t * 0.125f, float(step) * 0.9f, f.seed) - 0.5f);
+
+  static const Color colors[] = {kGold, kOrange, kDuskRed};
+  static const float positions[] = {0.0f, 0.5f, 1.0f};
+  return gradient(colors, positions, 3, clamp01(place));
+}
+
+Color goldenTide(const FrameInfo& f, uint8_t step) {
+  // A crest every 9 steps, passing a given step every 5.3 s, travelling with the walker.
+  const float phase = f.t * 0.1875f - float(f.direction) * float(step) / 9.0f;
+  const float wave = 0.5f + 0.5f * std::sin(kTau * phase);
+  return scale(mix(kGold, kLightWhite, wave * 0.6f), 0.68f + 0.32f * wave);
+}
+
+}  // namespace
+
+const char* effectName(EffectId id) {
+  switch (id) {
+    case EffectId::WarmWhite:   return "Warm white";
+    case EffectId::Candlelight: return "Candlelight";
+    case EffectId::Embers:      return "Embers";
+    case EffectId::Sunset:      return "Sunset";
+    case EffectId::GoldenTide:  return "Golden tide";
+    case EffectId::Count:       break;
+  }
+  return "";
+}
+
+Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float across) {
+  switch (id) {
+    case EffectId::Candlelight: return candlelight(frame, step, across);
+    case EffectId::Embers:      return embers(frame, step, across);
+    case EffectId::Sunset:      return sunset(frame, step, across);
+    case EffectId::GoldenTide:  return goldenTide(frame, step);
+    case EffectId::WarmWhite:
+    case EffectId::Count:       break;
+  }
+  return mix(kLightWhite, kDeepAmber, clamp01(frame.warmth));
+}
+
+}  // namespace stairs

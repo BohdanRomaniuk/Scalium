@@ -10,6 +10,7 @@
 #include "stairs/noise.h"
 #include "stairs/renderer.h"
 #include "stairs/settings.h"
+#include "stairs/walk.h"
 
 using namespace stairs;
 
@@ -128,6 +129,27 @@ void test_warmth_moves_warm_white_towards_amber() {
   const Color deep = effectColor(EffectId::WarmWhite, frame, 0, 0.0f);
   TEST_ASSERT_TRUE(deep.g < light.g);
   TEST_ASSERT_TRUE(deep.b < light.b);
+}
+
+// With the look changing from walk to walk: never the same twice in a row, every look
+// comes round, and the warm white and yellow ones are shown nearly twice as often.
+void test_looks_change_from_walk_to_walk() {
+  int shown[kEffectCount] = {};
+  EffectId look = EffectId::WarmWhite;
+  for (uint32_t walk = 0; walk < 12000; ++walk) {
+    const EffectId next = nextLook(look, walk * 7919u + 13u);
+    TEST_ASSERT_TRUE(next != look);
+    TEST_ASSERT_TRUE(uint8_t(next) < kEffectCount);
+    ++shown[uint8_t(next)];
+    look = next;
+  }
+  for (uint8_t e = 0; e < kEffectCount; ++e) TEST_ASSERT_TRUE_MESSAGE(shown[e] > 0, effectName(EffectId(e)));
+  const int light = shown[uint8_t(EffectId::WarmWhite)] + shown[uint8_t(EffectId::GoldenTide)] +
+                    shown[uint8_t(EffectId::Honey)] + shown[uint8_t(EffectId::WarmMist)];
+  const int red = shown[uint8_t(EffectId::Candlelight)] + shown[uint8_t(EffectId::Embers)] +
+                  shown[uint8_t(EffectId::Sunset)] + shown[uint8_t(EffectId::Lava)];
+  // Weights 2 and 1, and never the same look twice in a row: 20 to 11 per look.
+  TEST_ASSERT_FLOAT_WITHIN(0.15f, 80.0f / 44.0f, float(light) / float(red));
 }
 
 // The wave of Golden Tide must travel with the walker.
@@ -310,8 +332,16 @@ void test_power_limit_with_no_budget_goes_dark() {
 void test_settings_defaults_and_limits() {
   Settings settings;
   TEST_ASSERT_EQUAL(int(Mode::Auto), int(settings.mode()));
-  TEST_ASSERT_EQUAL(2500, settings.get(Setting::ExitDelayMs));
-  TEST_ASSERT_EQUAL(15, settings.get(Setting::IdleTimeoutS));
+  // Off 3 s after the far sensor; 10 s after the last movement if nobody arrives there.
+  TEST_ASSERT_EQUAL(3000, settings.get(Setting::ExitDelayMs));
+  TEST_ASSERT_EQUAL(10, settings.get(Setting::IdleTimeoutS));
+  // The walk logic's own defaults agree, so its tests run with the timings of a new controller.
+  const WalkTiming timing;
+  TEST_ASSERT_EQUAL(settings.get(Setting::ExitDelayMs), int32_t(timing.exitDelayMs));
+  TEST_ASSERT_EQUAL(settings.get(Setting::IdleTimeoutS) * 1000, int32_t(timing.idleTimeoutMs));
+  TEST_ASSERT_EQUAL(settings.get(Setting::MinTraverseMs), int32_t(timing.minTraverseMs));
+  TEST_ASSERT_EQUAL(settings.get(Setting::OnStepMs), int32_t(timing.onStepMs));
+  TEST_ASSERT_EQUAL(settings.get(Setting::OffStepMs), int32_t(timing.offStepMs));
   TEST_ASSERT_EQUAL_DOUBLE(49.84, settings.latitude());
   TEST_ASSERT_EQUAL_DOUBLE(24.03, settings.longitude());
 
@@ -365,6 +395,7 @@ int main() {
   RUN_TEST(test_effects_are_seamless_when_the_clock_restarts);
   RUN_TEST(test_noise_is_smooth_bounded_and_repeats);
   RUN_TEST(test_warmth_moves_warm_white_towards_amber);
+  RUN_TEST(test_looks_change_from_walk_to_walk);
   RUN_TEST(test_golden_tide_follows_the_walker);
   RUN_TEST(test_layout);
   RUN_TEST(test_step_fades_in_from_the_middle_and_out_again);

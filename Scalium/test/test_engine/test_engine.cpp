@@ -19,6 +19,9 @@ constexpr uint16_t kLeds = kSteps * kLedsPerStep;
 const int64_t kNight = daysFromCivil(2026, 12, 8) * 86400 + 20 * 3600;  // 20:00 UTC in Lviv
 const int64_t kDay = daysFromCivil(2026, 12, 8) * 86400 + 10 * 3600;    // 10:00 UTC
 
+// The wait after the far sensor on a new controller.
+const uint32_t kExitDelayMs = uint32_t(Settings().get(Setting::ExitDelayMs));
+
 EngineConfig makeConfig() {
   EngineConfig config;
   config.layout = Layout::uniform(kSteps, kLedsPerStep);
@@ -29,7 +32,12 @@ EngineConfig makeConfig() {
 // 20 ms, sensor pulses scheduled in advance.
 class Rig {
  public:
-  explicit Rig(int64_t utcAtStart = kNight) : engine_(makeConfig()), utcAtStart_(utcAtStart), rgb_(kLeds * 3, 0) {}
+  // The tests look at the colours of one look, Warm white, unless they say otherwise; the
+  // look changing from walk to walk has its own test.
+  explicit Rig(int64_t utcAtStart = kNight) : engine_(makeConfig()), utcAtStart_(utcAtStart), rgb_(kLeds * 3, 0) {
+    settings.set(Setting::RotateEffects, 0);
+    apply();
+  }
 
   bool clockSet = true;
   Settings settings;
@@ -131,14 +139,15 @@ void test_walk_at_night_lights_the_strip() {
   TEST_ASSERT_EQUAL(int(Phase::Active), int(rig.state().phase));
   TEST_ASSERT_EQUAL(0x3FFF, rig.state().litMask);
 
-  // Far sensor at 8.04 s, switch-off from 10.54 s, last step told to go off at 13.4 s and
-  // faded out 0.7 s later.
-  rig.runUntil(10400);
+  // Far sensor at 8.04 s, switch-off 3 s later, last step told to go off 13 x 0.22 s after
+  // that and faded out 0.7 s later.
+  const uint32_t offMs = 8040 + kExitDelayMs;
+  rig.runUntil(offMs - 140);
   for (uint8_t s = 0; s < kSteps; ++s) TEST_ASSERT_TRUE(rig.glow(s) > 29.0f);
-  rig.runUntil(12000);
+  rig.runUntil(offMs + 1460);
   TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(0));
   TEST_ASSERT_TRUE(rig.glow(13) > 29.0f);
-  rig.runUntil(14300);
+  rig.runUntil(offMs + 13 * 220 + 700 + 200);
   TEST_ASSERT_TRUE(rig.allDark());
   TEST_ASSERT_FALSE(rig.state().glowing);
   TEST_ASSERT_EQUAL(int(Phase::Idle), int(rig.state().phase));
@@ -290,10 +299,10 @@ void test_decisions_are_listed_newest_first() {
   TEST_ASSERT_EQUAL(0, state.events[1].count);
   TEST_ASSERT_EQUAL(int(WalkEventType::Started), int(state.events[2].type));
   TEST_ASSERT_EQUAL(int(End::First), int(state.events[2].end));
-  // Times: a sensor is believed once it has been high for 40 ms; the wait is 2.5 s.
+  // Times: a sensor is believed once it has been high for 40 ms; then the 3 s wait.
   TEST_ASSERT_UINT64_WITHIN(1, 1040, state.events[2].atMs);
   TEST_ASSERT_UINT64_WITHIN(1, 8040, state.events[1].atMs);
-  TEST_ASSERT_UINT64_WITHIN(1, 10540, state.events[0].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 8040 + kExitDelayMs, state.events[0].atMs);
   TEST_ASSERT_UINT64_WITHIN(2, 20000, state.uptimeMs);
   TEST_ASSERT_UINT32_WITHIN(10, 3600, state.sensor[0].lastPulseMs);
   TEST_ASSERT_UINT32_WITHIN(10, 3000, state.sensor[1].lastPulseMs);
@@ -327,7 +336,7 @@ void test_only_the_latest_decisions_are_kept() {
   const EngineState state = rig.state();  // 36 decisions were taken
   TEST_ASSERT_EQUAL(kMaxEventRecords, state.eventCount);
   TEST_ASSERT_EQUAL(int(WalkEventType::GoingDark), int(state.events[0].type));
-  TEST_ASSERT_UINT64_WITHIN(1, 11 * 20000 + 10540, state.events[0].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 11 * 20000 + 8040 + kExitDelayMs, state.events[0].atMs);
   for (uint8_t i = 1; i < state.eventCount; ++i) {
     TEST_ASSERT_TRUE(state.events[i].atMs < state.events[i - 1].atMs);
   }
@@ -383,20 +392,22 @@ void test_swapped_sensors() {
 
 void test_effect_rotation() {
   Rig rig;
+  TEST_ASSERT_EQUAL(1, Settings().get(Setting::RotateEffects));  // on for a new controller
   rig.settings.set(Setting::RotateEffects, 1);
   rig.apply();
-  const uint8_t before = uint8_t(rig.state().effect);
+  uint8_t previous = uint8_t(rig.state().effect);
 
   uint32_t t = 1000;
-  for (int walk = 1; walk <= kEffectCount + 1; ++walk) {
+  for (int walk = 1; walk <= 12; ++walk) {
     rig.pulse(End::First, t, 1500);
     rig.pulse(End::Last, t + 6000, 1500);
     rig.runUntil(t + 3000);
     const uint8_t during = uint8_t(rig.state().effect);
-    TEST_ASSERT_EQUAL((before + walk) % kEffectCount, during);
+    TEST_ASSERT_NOT_EQUAL(previous, during);  // another look on every walk
     rig.runUntil(t + 13500);
     TEST_ASSERT_TRUE(rig.allDark());
     TEST_ASSERT_EQUAL(during, uint8_t(rig.state().effect));  // never changes while lit
+    previous = during;
     t += 14000;
   }
 
@@ -418,10 +429,12 @@ void test_pictures_are_only_sent_when_needed() {
   const int before = rig.picturesSent();
   rig.pulse(End::First, 30000, 2000);
   rig.pulse(End::Last, 36000, 2000);
-  rig.runUntil(44000);
+  // Lit from 30.04 s until the last step has faded out after the switch-off, at 50
+  // pictures a second.
+  const uint32_t darkMs = 36040 + kExitDelayMs + 13 * 220 + 700;
+  rig.runUntil(darkMs + 1000);
   TEST_ASSERT_TRUE(rig.allDark());
-  // Lit from 30.04 s to about 42.1 s at 50 pictures a second.
-  TEST_ASSERT_INT_WITHIN(15, 603, rig.picturesSent() - before);
+  TEST_ASSERT_INT_WITHIN(15, int(darkMs - 30040) / 20, rig.picturesSent() - before);
 }
 
 void test_power_stays_within_the_supply_for_every_effect() {
@@ -542,7 +555,7 @@ void test_print_a_walk() {
   rig.pulse(End::First, 500, 2500);
   rig.pulse(End::Last, 6500, 2500);
   printf("\n   time  first step ........ last step   state\n");
-  for (uint32_t t = 0; t <= 13000; t += 250) {
+  for (uint32_t t = 0; t <= 14000; t += 250) {
     rig.runUntil(t);
     char row[kSteps + 1];
     for (uint8_t s = 0; s < kSteps; ++s) {

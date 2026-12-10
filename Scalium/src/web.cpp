@@ -65,10 +65,19 @@ class Json {
   Json& add(const char* key, bool value) { return raw(key, value ? "true" : "false"); }
   Json& add(const char* key, int32_t value) { return raw(key, String(value).c_str()); }
   Json& add(const char* key, uint32_t value) { return raw(key, String(value).c_str()); }
+  // Written out by hand: the printf of this chip cannot print 64-bit numbers, and "%lld"
+  // comes out as the letters "ld", which is not JSON.
   Json& add(const char* key, int64_t value) {
     char buffer[24];
-    snprintf(buffer, sizeof(buffer), "%lld", static_cast<long long>(value));
-    return raw(key, buffer);
+    char* digits = buffer + sizeof(buffer);
+    *--digits = '\0';
+    uint64_t rest = value < 0 ? 0 - uint64_t(value) : uint64_t(value);
+    do {
+      *--digits = char('0' + rest % 10);
+      rest /= 10;
+    } while (rest != 0);
+    if (value < 0) *--digits = '-';
+    return raw(key, digits);
   }
   Json& add(const char* key, const char* value) {
     start(key);
@@ -175,9 +184,24 @@ bool addressedToController() {
   return stairs::hostIsOwn(server.hostHeader().c_str(), config::kHostname);
 }
 
-// Send the browser to the controller's page under the controller's own address.
+// The controller's address on the network the request came from: the setup network's own
+// address for a phone joined to it, otherwise the one the home Wi-Fi gave it. Worked out
+// from the sender's address, because the library's localIP() of a request reads 0.0.0.0:
+// the server listens for IPv4 and IPv6 at once, and localIP() expects an IPv4 socket.
+IPAddress ownAddress() {
+  const IPAddress sender = server.client().remoteIP();
+  if (network::setupNetworkOpen() && sender.isV4()) {
+    const uint32_t mask = WiFi.softAPSubnetMask();
+    if ((uint32_t(sender) & mask) == (uint32_t(WiFi.softAPIP()) & mask)) return WiFi.softAPIP();
+  }
+  return WiFi.localIP();
+}
+
+// Send the browser to the controller's page under the controller's own address. This is
+// also what makes phones and laptops joined to the setup network offer the page by
+// themselves: their check for a sign-in page gets this answer.
 void redirectToOwnAddress() {
-  server.sendHeader("Location", "http://" + server.client().localIP().toString() + "/");
+  server.sendHeader("Location", "http://" + ownAddress().toString() + "/");
   server.send(302, kText, "");
 }
 

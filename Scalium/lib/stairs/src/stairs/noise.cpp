@@ -6,8 +6,6 @@
 
 namespace stairs {
 
-namespace {
-
 // Integer mixing function: every input bit affects every output bit.
 uint32_t hash32(uint32_t x) {
   x ^= x >> 16;
@@ -17,6 +15,8 @@ uint32_t hash32(uint32_t x) {
   x ^= x >> 16;
   return x;
 }
+
+namespace {
 
 // Random value in 0..1 for one grid point. The coordinates wrap at kNoisePeriod.
 float gridValue(int32_t ix, int32_t iy, uint32_t seed) {

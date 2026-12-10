@@ -18,14 +18,14 @@ enum class Mode : uint8_t {
 // one small piece of code each. Keys must stay at 15 characters or fewer (storage limit).
 #define STAIRS_SETTINGS(X)                                                                  \
   X(Mode,            "mode",         0,        3,       0)  /* see enum Mode              */ \
-  X(Effect,          "effect",       0,        4,       0)  /* see enum EffectId          */ \
-  X(RotateEffects,   "rotate",       0,        1,       0)  /* 1: next effect on each walk */ \
+  X(Effect,          "effect",       0,        7,       0)  /* see enum EffectId          */ \
+  X(RotateEffects,   "rotate",       0,        1,       1)  /* 1: another look on each walk */ \
   X(Brightness,      "brightness",   1,        100,     12) /* percent                    */ \
   X(Warmth,          "warmth",       0,        100,     50) /* percent, Warm White only   */ \
   X(OnStepMs,        "onStepMs",     20,       1000,    100)                                 \
   X(OffStepMs,       "offStepMs",    20,       1000,    220)                                 \
-  X(ExitDelayMs,     "exitDelayMs",  0,        30000,   2500)                                \
-  X(IdleTimeoutS,    "idleTimeoutS", 5,        600,     15)                                  \
+  X(ExitDelayMs,     "exitDelayMs",  0,        30000,   3000)                                \
+  X(IdleTimeoutS,    "idleTimeoutS", 5,        600,     10)                                  \
   X(MinTraverseMs,   "minTravMs",    0,        10000,   2000)                                \
   X(QuickOff,        "quickOff",     0,        1,       1)  /* 0: far sensor does not end a walk */ \
   X(SwapSensors,     "swapSensors",  0,        1,       0)  /* 1: the two sensors change roles   */ \

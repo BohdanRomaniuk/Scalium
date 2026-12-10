@@ -115,7 +115,7 @@ button:active{background:#55402a}
 <section>
 <h2>System</h2>
 <p class="dim" id="sys"></p>
-<label><span>New firmware <small>(firmware.bin)</small></span><input id="fw" type="file" accept=".bin" style="width:170px"></label>
+<label><span>New firmware <small>(Scalium_&hellip;.bin)</small></span><input id="fw" type="file" accept=".bin" style="width:170px"></label>
 <div class="row"><button onclick="update()">Install firmware</button><button onclick="restart()">Restart</button></div>
 <label><span>Password for changes</span><input id="admin" type="password" maxlength="63" autocomplete="new-password"></label>
 <div class="row"><button onclick="savePassword()">Set password</button></div>

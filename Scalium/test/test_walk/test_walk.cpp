@@ -16,6 +16,10 @@ namespace {
 constexpr uint8_t kSteps = 14;
 constexpr uint32_t kTickMs = 5;
 
+// The timings of a new controller (the same as the defaults in settings.h).
+const uint32_t kExitDelayMs = WalkTiming().exitDelayMs;      // 3 s
+const uint32_t kIdleTimeoutMs = WalkTiming().idleTimeoutMs;  // 10 s
+
 // A staircase on the workbench: two sensors, the walk controller, and a clock. Sensor
 // pulses are scheduled in advance and the whole thing is run in 5 ms steps, the way the
 // firmware's main loop does it.
@@ -214,7 +218,7 @@ void test_sensor_simulated_trigger() {
 // ---------------------------------------------------------------- the basic walk
 
 // Walk from the first step to the last: on at the first step at once, all on within
-// 1.4 s, far sensor at 7 s, lights start going out 2.5 s later from the first step.
+// 1.4 s, far sensor at 7 s, lights start going out 3 s later from the first step.
 void test_walk_from_first_to_last() {
   Stairs s;
   s.pulse(End::First, 1000);
@@ -236,9 +240,9 @@ void test_walk_from_first_to_last() {
   TEST_ASSERT_EQUAL(int(Phase::ExitDelay), int(s.walk().phase()));
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
 
-  // 2.5 s after the far sensor fired the first step goes dark, then one more every 220 ms.
+  // 3 s after the far sensor fired the first step goes dark, then one more every 220 ms.
   const long firstOff = s.whenLitCountIs(kSteps - 1, 20000);
-  TEST_ASSERT_INT_WITHIN(30, 8000 + 40 + 2500, firstOff);
+  TEST_ASSERT_INT_WITHIN(30, 8000 + 40 + kExitDelayMs, firstOff);
   TEST_ASSERT_EQUAL_STRING(".#############", s.picture());
   TEST_ASSERT_EQUAL(int(Phase::SweepOff), int(s.walk().phase()));
 
@@ -273,7 +277,7 @@ void test_walk_from_last_to_first() {
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
 
   const long firstOff = s.whenLitCountIs(kSteps - 1, 20000);
-  TEST_ASSERT_INT_WITHIN(30, 7500 + 40 + 2500, firstOff);
+  TEST_ASSERT_INT_WITHIN(30, 7500 + 40 + kExitDelayMs, firstOff);
   TEST_ASSERT_EQUAL_STRING("#############.", s.picture());
   s.runUntil(uint32_t(firstOff) + 5 * 220 + 20);
   TEST_ASSERT_EQUAL_STRING("########......", s.picture());
@@ -298,11 +302,11 @@ void test_exit_delay_setting_is_respected() {
 void test_nobody_arrives_at_the_far_end() {
   Stairs s;
   s.pulse(End::First, 1000, 3000);  // sensor quiet again at 4000
-  s.runUntil(15000);
+  s.runUntil(4000 + kIdleTimeoutMs - 500);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   const long off = s.whenLitCountIs(0, 60000);
-  // 15 s after the sensor went quiet (4000 + 150 ms release filter).
-  TEST_ASSERT_INT_WITHIN(60, 4000 + 150 + 15000, off);
+  // 10 s after the sensor went quiet (4000 + 150 ms release filter).
+  TEST_ASSERT_INT_WITHIN(60, 4000 + 150 + kIdleTimeoutMs, off);
   TEST_ASSERT_TRUE(s.walk().timedOut());
   TEST_ASSERT_EQUAL(int(Phase::Idle), int(s.walk().phase()));
 }
@@ -325,7 +329,7 @@ void test_follower_keeps_the_lights_on() {
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
 
   const long firstOff = s.whenLitCountIs(kSteps - 1, 40000);
-  TEST_ASSERT_INT_WITHIN(30, 14000 + 40 + 2500, firstOff);
+  TEST_ASSERT_INT_WITHIN(30, 14000 + 40 + kExitDelayMs, firstOff);
 }
 
 // The walker turns round half-way and leaves where they came in. The entry sensor fires
@@ -334,10 +338,10 @@ void test_walker_turns_back() {
   Stairs s;
   s.pulse(End::First, 1000, 2500);
   s.pulse(End::First, 9000, 2500);
-  s.runUntil(20000);
+  s.runUntil(11500 + kIdleTimeoutMs - 500);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   const long off = s.whenLitCountIs(0, 60000);
-  TEST_ASSERT_INT_WITHIN(60, 11500 + 150 + 15000, off);
+  TEST_ASSERT_INT_WITHIN(60, 11500 + 150 + kIdleTimeoutMs, off);
   TEST_ASSERT_TRUE(s.walk().timedOut());
 }
 
@@ -362,7 +366,10 @@ void test_two_people_walking_towards_each_other() {
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
 
   const long off = s.whenLitCountIs(0, 60000);
-  TEST_ASSERT_INT_WITHIN(60, 11300 + 150 + 15000, off);
+  TEST_ASSERT_INT_WITHIN(60, 11300 + 150 + kIdleTimeoutMs, off);
+  // Once both ends are lit nobody is counted any more: the arrivals change nothing.
+  TEST_ASSERT_EQUAL_STRING("start@first+1 both@last+1 noted@last+1 noted@first+1 timeout@first",
+                           s.story().c_str());
 }
 
 // Someone steps on at the entry end while the lights are already going out there.
@@ -370,15 +377,16 @@ void test_new_walker_during_switch_off() {
   Stairs s;
   s.pulse(End::First, 1000, 2500);
   s.pulse(End::Last, 8000, 2500);
-  // Switch-off starts at 10540. A new walker appears at 11500, when four steps are dark.
-  s.pulse(End::First, 11500, 2500);
+  // A new walker appears 0.96 s after the switch-off started, when five steps are dark.
+  const uint32_t offMs = 8000 + 40 + kExitDelayMs;
+  s.pulse(End::First, offMs + 960, 2500);
 
-  s.runUntil(11500);
+  s.runUntil(offMs + 960);
   TEST_ASSERT_EQUAL_STRING(".....#########", s.picture());
-  s.runUntil(11560);
+  s.runUntil(offMs + 1020);
   TEST_ASSERT_EQUAL(int(Phase::Active), int(s.walk().phase()));
   TEST_ASSERT_EQUAL_STRING("#....#########", s.picture());
-  s.runUntil(12100);
+  s.runUntil(offMs + 1560);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   TEST_ASSERT_EQUAL_UINT32(2, s.walk().walkCount());
 }
@@ -388,18 +396,20 @@ void test_new_walker_from_the_far_end_during_switch_off() {
   Stairs s;
   s.pulse(End::First, 1000, 2500);
   s.pulse(End::Last, 8000, 2000);    // quiet again at 10000
-  s.pulse(End::Last, 12000, 2500);   // a fresh trigger, while 7 steps are already dark
+  // A fresh trigger 1.46 s after the switch-off started, while 7 steps are already dark.
+  const uint32_t againMs = 8000 + 40 + kExitDelayMs + 1460;
+  s.pulse(End::Last, againMs, 2500);
 
-  s.runUntil(12000);
+  s.runUntil(againMs);
   TEST_ASSERT_EQUAL_STRING(".......#######", s.picture());
   // The steps at their end are still lit, so the light grows back from the edge of the
-  // dark part straight away: one step at 12040, then one more every 100 ms.
-  s.runUntil(12060);
+  // dark part straight away: one step 40 ms after the trigger, then one more every 100 ms.
+  s.runUntil(againMs + 60);
   TEST_ASSERT_EQUAL(-1, s.walk().direction());
   TEST_ASSERT_EQUAL_STRING("......########", s.picture());
-  s.runUntil(12400);
+  s.runUntil(againMs + 400);
   TEST_ASSERT_EQUAL_STRING("...###########", s.picture());
-  s.runUntil(12700);
+  s.runUntil(againMs + 700);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
 }
 
@@ -411,7 +421,7 @@ void test_exit_delay_restarts_on_more_movement() {
   s.pulse(End::Last, 9500, 800);
   s.runUntil(9400);
   const long firstOff = s.whenLitCountIs(kSteps - 1, 40000);
-  TEST_ASSERT_INT_WITHIN(30, 9500 + 40 + 2500, firstOff);
+  TEST_ASSERT_INT_WITHIN(30, 9500 + 40 + kExitDelayMs, firstOff);
 }
 
 // A sensor that never goes low again must not keep the lights on for ever.
@@ -420,9 +430,9 @@ void test_stuck_entry_sensor_cannot_hold_the_lights() {
   s.pulse(End::First, 1000, 3600000);  // high for an hour
   s.runUntil(60000);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
-  // Marked stuck after 3 minutes, then the normal 15 s timeout.
+  // Marked stuck after 3 minutes, then the normal timeout.
   const long off = s.whenLitCountIs(0, 600000);
-  TEST_ASSERT_INT_WITHIN(100, 1040 + 180000 + 15000, off);
+  TEST_ASSERT_INT_WITHIN(100, 1040 + 180000 + kIdleTimeoutMs, off);
   TEST_ASSERT_TRUE(s.sensor(End::First).stuck());
 
   // The other sensor still works while this one is stuck.
@@ -461,10 +471,10 @@ void test_quick_off_disabled() {
   s.applyTiming();
   s.pulse(End::First, 1000, 2500);
   s.pulse(End::Last, 8000, 2500);
-  s.runUntil(20000);
+  s.runUntil(10500 + kIdleTimeoutMs - 500);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   const long off = s.whenLitCountIs(0, 60000);
-  TEST_ASSERT_INT_WITHIN(60, 10500 + 150 + 15000, off);
+  TEST_ASSERT_INT_WITHIN(60, 10500 + 150 + kIdleTimeoutMs, off);
 }
 
 // The millisecond counter wraps to zero after 49.7 days. A walk across that moment must
@@ -478,7 +488,7 @@ void test_walk_across_clock_wrap() {
   s.runUntil(8100);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   const long firstOff = s.whenLitCountIs(kSteps - 1, 20000);
-  TEST_ASSERT_INT_WITHIN(30, 8000 + 40 + 2500, firstOff);
+  TEST_ASSERT_INT_WITHIN(30, 8000 + 40 + kExitDelayMs, firstOff);
   const long allOff = s.whenLitCountIs(0, 20000);
   TEST_ASSERT_INT_WITHIN(40, firstOff + 13 * 220, allOff);
 }
@@ -577,9 +587,9 @@ void test_story_of_two_sensors_that_see_the_same_thing() {
   s.runUntil(64000);
   TEST_ASSERT_EQUAL(kSteps, s.litCount());
   TEST_ASSERT_TRUE(s.walk().twoWay());
-  // Quiet from 67.3 s; the 15 s timeout ends the walk.
+  // Quiet from 67.3 s; the timeout ends the walk.
   const long off = s.whenLitCountIs(0, 89000);
-  TEST_ASSERT_INT_WITHIN(250, 67300 + 15000, off);
+  TEST_ASSERT_INT_WITHIN(250, 67300 + kIdleTimeoutMs, off);
   TEST_ASSERT_TRUE(s.walk().timedOut());
   s.runUntil(120000);
   TEST_ASSERT_EQUAL_STRING("start@last+1 both@first+1 timeout@last start@last+1 both@first+1 timeout@last",

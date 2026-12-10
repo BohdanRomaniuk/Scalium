@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#define SCALIUM_VERSION "1.0.0"
+#define SCALIUM_VERSION "1.0.1"
 
 // Everything that describes this particular staircase and controller board. Values the
 // user is expected to tune in daily use are not here: they are settings, changed on the

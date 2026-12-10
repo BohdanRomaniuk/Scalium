@@ -15,6 +15,7 @@
 #include "config.h"
 #include "led_output.h"
 #include "network.h"
+#include "serial_log.h"
 #include "shared.h"
 #include "stairs/engine.h"
 #include "storage.h"
@@ -43,12 +44,19 @@ stairs::EngineConfig engineConfig() {
 stairs::Engine engine(engineConfig());
 uint8_t picture[config::kLedCount * 3];
 uint32_t settingsVersion = 0;
+bool sensorsSwapped = false;
+
+void useSettings(const stairs::Settings& settings) {
+  engine.applySettings(settings);
+  sensorsSwapped = settings.get(stairs::Setting::SwapSensors) != 0;
+}
 
 double secondsSinceStart() { return double(esp_timer_get_time()) / 1e6; }
 
 }  // namespace
 
 void setup() {
+  Serial.setTxBufferSize(1024);  // so that writing a line never holds up the lights
   Serial.begin(115200);
   Serial.printf("\nScalium %s, built %s %s\n", SCALIUM_VERSION, __DATE__, __TIME__);
   bootguard::begin();
@@ -61,7 +69,7 @@ void setup() {
 
   storage::begin();
   shared.begin(storage::loadSettings());
-  engine.applySettings(shared.settings());
+  useSettings(shared.settings());
   settingsVersion = shared.settingsVersion();
 
   network::start();
@@ -78,7 +86,7 @@ void loop() {
 
   if (shared.settingsVersion() != settingsVersion) {
     settingsVersion = shared.settingsVersion();
-    engine.applySettings(shared.settings());
+    useSettings(shared.settings());
   }
 
   stairs::EngineInput input;
@@ -91,6 +99,7 @@ void loop() {
   input.clockSet = now >= kEarliestValidTime;
   input.utcNow = int64_t(now);
   engine.update(input);
+  seriallog::report(engine.state(nowMs), sensorsSwapped);
 
   // The strip takes 15 ms to receive a picture; the next one waits until it is free.
   if (engine.frameDue(nowMs) && led::ready()) {

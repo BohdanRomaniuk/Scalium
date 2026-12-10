@@ -29,6 +29,11 @@ constexpr Color kCoal{110.0f, 14.0f, 0.0f};
 constexpr Color kEmber{255.0f, 58.0f, 4.0f};
 constexpr Color kAmber{255.0f, 105.0f, 12.0f};
 constexpr Color kFlame{255.0f, 150.0f, 36.0f};
+constexpr Color kCrust{190.0f, 34.0f, 0.0f};
+constexpr Color kMolten{255.0f, 78.0f, 6.0f};
+constexpr Color kLavaGlow{255.0f, 175.0f, 56.0f};
+constexpr Color kHoney{255.0f, 146.0f, 28.0f};
+constexpr Color kPaleGold{255.0f, 206.0f, 112.0f};
 
 // Blend through a list of colours placed at the given positions (ascending, 0..1).
 Color gradient(const Color* colors, const float* positions, int count, float at) {
@@ -93,7 +98,78 @@ Color goldenTide(const FrameInfo& f, uint8_t step) {
   return scale(mix(kGold, kLightWhite, wave * 0.6f), 0.68f + 0.32f * wave);
 }
 
+Color lava(const FrameInfo& f, uint8_t step, float across) {
+  const float u = across * 1.1f;
+  const float v = float(step) * 0.55f;
+  // The surface creeps along the stairs with the walker, a step in 9 s, through a fixed
+  // field that bends it, so the glowing veins meander and change shape as they go.
+  const float bend = noise2(u * 0.5f, v * 0.5f + 23.0f, f.seed + 2) - 0.5f;
+  const float creep = f.t * 0.0625f * float(f.direction);
+  const float heat = noise2(u + 1.5f * bend, v - creep + 1.5f * bend, f.seed + 3);
+  // The veins are where the noise passes through its middle: thin, bright, branching
+  // lines in a dark red crust.
+  const float vein = clamp01(1.0f - 5.0f * std::fabs(heat - 0.5f));
+
+  static const Color colors[] = {kCrust, kMolten, kAmber, kLavaGlow};
+  static const float positions[] = {0.0f, 0.35f, 0.65f, 1.0f};
+  return gradient(colors, positions, 4, vein);
+}
+
+Color honey(const FrameInfo& f, uint8_t step, float across) {
+  const float u = across * 0.9f;
+  const float v = float(step) * 0.45f;
+  // A slow swell and a slightly quicker shimmer, drifting in different directions.
+  const float swell = noise2(u + f.t * 0.0625f, v - f.t * 0.0625f, f.seed + 4);
+  const float shimmer = noise2(u * 2.0f - f.t * 0.125f, v * 1.6f + 57.0f, f.seed + 5);
+  const float light = clamp01((0.6f * swell + 0.4f * shimmer - 0.5f) * 1.8f + 0.5f);
+  // Deep honey in the hollows, pale gold where the light catches.
+  return scale(mix(kHoney, kPaleGold, light), 0.8f + 0.2f * light);
+}
+
+Color warmMist(const FrameInfo& f, uint8_t step, float across) {
+  const Color white = mix(kLightWhite, kDeepAmber, clamp01(f.warmth));
+  const float u = across * 0.8f;
+  const float v = float(step) * 0.5f;
+  const float drift = noise2(u - f.t * 0.0625f, v + f.t * 0.125f, f.seed + 6);
+  const float clear = clamp01((drift - 0.5f) * 1.8f + 0.5f);
+  // Where the mist is thicker the light is a little dimmer and a touch more golden.
+  return scale(mix(mix(white, kGold, 0.35f), white, clear), 0.72f + 0.28f * clear);
+}
+
+// Warm white and yellow looks are shown twice as often as the redder ones.
+uint32_t lookWeight(EffectId id) {
+  switch (id) {
+    case EffectId::WarmWhite:
+    case EffectId::GoldenTide:
+    case EffectId::Honey:
+    case EffectId::WarmMist:
+      return 2;
+    case EffectId::Candlelight:
+    case EffectId::Embers:
+    case EffectId::Sunset:
+    case EffectId::Lava:
+    case EffectId::Count:
+      break;
+  }
+  return 1;
+}
+
 }  // namespace
+
+EffectId nextLook(EffectId current, uint32_t chance) {
+  uint32_t total = 0;
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    if (EffectId(e) != current) total += lookWeight(EffectId(e));
+  }
+  uint32_t pick = hash32(chance) % total;
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    const EffectId id = EffectId(e);
+    if (id == current) continue;
+    if (pick < lookWeight(id)) return id;
+    pick -= lookWeight(id);
+  }
+  return current;
+}
 
 const char* effectName(EffectId id) {
   switch (id) {
@@ -102,6 +178,9 @@ const char* effectName(EffectId id) {
     case EffectId::Embers:      return "Embers";
     case EffectId::Sunset:      return "Sunset";
     case EffectId::GoldenTide:  return "Golden tide";
+    case EffectId::Lava:        return "Lava";
+    case EffectId::Honey:       return "Honey";
+    case EffectId::WarmMist:    return "Warm mist";
     case EffectId::Count:       break;
   }
   return "";
@@ -113,6 +192,9 @@ Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float acros
     case EffectId::Embers:      return embers(frame, step, across);
     case EffectId::Sunset:      return sunset(frame, step, across);
     case EffectId::GoldenTide:  return goldenTide(frame, step);
+    case EffectId::Lava:        return lava(frame, step, across);
+    case EffectId::Honey:       return honey(frame, step, across);
+    case EffectId::WarmMist:    return warmMist(frame, step, across);
     case EffectId::WarmWhite:
     case EffectId::Count:       break;
   }

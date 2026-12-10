@@ -117,7 +117,7 @@ class Engine {
 
  private:
   void updateNight(const EngineInput& input);
-  void chooseLook();
+  void chooseLook(uint32_t nowMs);
   void record(const WalkEvent& event);
 
   EngineConfig config_;

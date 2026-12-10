@@ -24,8 +24,8 @@ struct WalkTiming {
   uint8_t steps = 14;
   uint16_t onStepMs = 100;         // delay between one step coming on and the next
   uint16_t offStepMs = 220;        // delay between one step going off and the next
-  uint32_t exitDelayMs = 2500;     // wait after the far sensor fires before the lights go out
-  uint32_t idleTimeoutMs = 15000;  // lights go out this long after the last movement if nobody reached the far sensor
+  uint32_t exitDelayMs = 3000;     // wait after the far sensor fires before the lights go out
+  uint32_t idleTimeoutMs = 10000;  // lights go out this long after the last movement if nobody reached the far sensor
   uint32_t minTraverseMs = 2000;   // nobody can walk the stairs faster than this
   bool quickOff = true;            // false: ignore the far sensor and always wait for idleTimeoutMs
 };

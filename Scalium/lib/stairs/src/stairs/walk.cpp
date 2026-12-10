@@ -66,19 +66,25 @@ void WalkController::onTrigger(End end, uint32_t nowMs, bool armed) {
 
     case Phase::Active:
       lastActivityMs_ = nowMs;
-      if (end == entry_) {
+      if (twoWay_) {
+        // Already waiting for quiet: neither sensor can end this walk, and counting
+        // people no longer matters. Should any step at this end still be dark, it comes
+        // on now.
+        startOnWave(end, nowMs);
+        note(WalkEventType::Noted, end);
+      } else if (end == entry_) {
         // The entry sensor fired again: somebody else stepped on behind the first
         // walker, or the walker turned round. Either way, one more exit is needed.
         if (occupants_ < kMaxOccupants) ++occupants_;
         note(WalkEventType::Joined, end);
-      } else if (!twoWay_ && nowMs - walkStartMs_ < timing_.minTraverseMs) {
+      } else if (nowMs - walkStartMs_ < timing_.minTraverseMs) {
         // Too soon to be the person who started this walk: somebody is coming the other
         // way, or this sensor can see the far end of the stairs. Light the stairs from
         // this end as well and wait for quiet.
         twoWay_ = true;
         startOnWave(end, nowMs);
         note(WalkEventType::BothEnds, end);
-      } else if (!twoWay_ && timing_.quickOff) {
+      } else if (timing_.quickOff) {
         // Somebody has reached the far end.
         if (occupants_ > 0) --occupants_;
         if (occupants_ == 0) {
@@ -87,8 +93,8 @@ void WalkController::onTrigger(End end, uint32_t nowMs, bool armed) {
         }
         note(WalkEventType::Arrived, end);
       } else {
-        // Waiting for quiet: the far sensor does not end the walk. Should any step at
-        // its end still be dark, it comes on now.
+        // Quick switch-off is turned off: the far sensor does not end the walk. Should
+        // any step at its end still be dark, it comes on now.
         startOnWave(end, nowMs);
         note(WalkEventType::Noted, end);
       }

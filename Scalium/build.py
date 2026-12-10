@@ -7,6 +7,7 @@
     python build.py --upload --port COM5
     python build.py --ota 192.168.1.50        then install over Wi-Fi on a controller running Scalium
     python build.py --over-wled 192.168.1.50  then install over Wi-Fi on a controller running WLED
+    python build.py --monitor                 then show what the controller reports over USB
 
 The build is reproducible because every input is pinned: PlatformIO and its Python
 packages by requirements.txt, the compiler, SDK and libraries by platformio.ini.
@@ -128,6 +129,8 @@ def main():
     parser.add_argument("--port", help="serial port, e.g. COM5 (default: auto-detect)")
     parser.add_argument("--ota", metavar="ADDRESS", help="install over Wi-Fi on a controller running Scalium")
     parser.add_argument("--over-wled", metavar="ADDRESS", help="install over Wi-Fi on a controller running WLED")
+    parser.add_argument("--monitor", action="store_true",
+                        help="show what the controller reports over USB: sensors and decisions (Ctrl+C ends it)")
     args = parser.parse_args()
 
     env = os.environ.copy()
@@ -156,6 +159,9 @@ def main():
         install_over_wifi(args.ota, firmware)
     if args.over_wled:
         install_over_wled(args.over_wled, firmware)
+    if args.monitor:
+        port = ["--port", args.port] if args.port else []
+        run(*pio, "device", "monitor", "--environment", "esp32", *port, cwd=HERE, env=env)
 
 
 if __name__ == "__main__":
@@ -163,3 +169,5 @@ if __name__ == "__main__":
         main()
     except subprocess.CalledProcessError as error:
         sys.exit(f"\nFailed (exit code {error.returncode}): {error.cmd[0]}")
+    except KeyboardInterrupt:
+        pass  # Ctrl+C is how the monitor is ended

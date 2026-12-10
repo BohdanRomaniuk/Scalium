@@ -147,7 +147,7 @@ void Engine::updateNight(const EngineInput& input) {
 }
 
 // Choose effect, direction and pattern for a lit period that starts from darkness.
-void Engine::chooseLook() {
+void Engine::chooseLook(uint32_t nowMs) {
   const bool newWalk = walk_.walkCount() != lastWalkCount_;
   lastWalkCount_ = walk_.walkCount();
   if (!renderer_.dark()) return;
@@ -160,7 +160,8 @@ void Engine::chooseLook() {
   direction_ = walk_.direction();
   seed_ = walk_.walkCount();
   if (settings_.get(Setting::RotateEffects) != 0) {
-    effect_ = EffectId((uint8_t(effect_) + 1) % kEffectCount);
+    // The moment somebody steps on is as good as a dice: no two evenings run the same.
+    effect_ = nextLook(effect_, (walk_.walkCount() * 2654435761u) ^ nowMs);
   }
 }
 
@@ -174,7 +175,7 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
   lastFrameMs_ = nowMs;
 
   const bool wasDark = renderer_.dark();
-  chooseLook();
+  chooseLook(nowMs);
   renderer_.advance(lit_, elapsed, config_.fadeInMs, fadeOutMs_);
 
   const bool dark = renderer_.dark();

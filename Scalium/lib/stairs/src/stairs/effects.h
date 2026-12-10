@@ -14,12 +14,20 @@ enum class EffectId : uint8_t {
   Embers,       // deep orange glow with slow brighter patches drifting through it
   Sunset,       // gold at one end of the stairs fading into dusk red at the other
   GoldenTide,   // warm gold with a slow wave of brightness rolling along with the walker
+  Lava,         // glowing veins in a dark red crust, creeping along with the walker
+  Honey,        // golden yellow with soft, paler light drifting through it
+  WarmMist,     // warm white with slow, soft drifts of brightness, like light through linen
   Count
 };
 
 constexpr uint8_t kEffectCount = uint8_t(EffectId::Count);
 
 const char* effectName(EffectId id);
+
+// The look for the next walk when the look changes from walk to walk. Never the one just
+// shown, and the warm white and yellow looks come round twice as often as the redder
+// ones. `chance` is any number that differs from one walk to the next.
+EffectId nextLook(EffectId current, uint32_t chance);
 
 // The effect clock runs in seconds and starts again from zero after this many seconds.
 // Every effect is built so that the restart is invisible, see effects.cpp.

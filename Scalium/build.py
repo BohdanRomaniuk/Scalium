@@ -13,8 +13,6 @@ The build is reproducible because every input is pinned: PlatformIO and its Pyth
 packages by requirements.txt, the compiler, SDK and libraries by platformio.ini.
 """
 import argparse
-import base64
-import getpass
 import json
 import os
 import re
@@ -87,12 +85,16 @@ def send_firmware(url, firmware, file_field, fields=(), headers=None):
         sys.exit(f"\nNo connection to {url}: {error}")
 
 
-def read_json(url):
-    try:
-        with urllib.request.urlopen(url, timeout=10) as reply:
-            return json.load(reply)
-    except (OSError, ValueError) as error:
-        sys.exit(f"\nNo usable answer from {url}: {error}")
+def read_json(url, attempts=3):
+    """A busy controller sometimes misses one request, so ask up to three times."""
+    for attempt in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=10) as reply:
+                return json.load(reply)
+        except (OSError, ValueError) as error:
+            if attempt == attempts - 1:
+                sys.exit(f"\nNo usable answer from {url}: {error}")
+            print(f"No answer from {url} yet ({error}), asking again...", flush=True)
 
 
 def install_over_wifi(host, firmware):
@@ -101,9 +103,6 @@ def install_over_wifi(host, firmware):
         sys.exit(f"\nThe device at {host} does not look like a Scalium controller.")
     print(f"\nThe controller at {host} runs Scalium {status['version']}.")
     headers = {"X-Requested-With": "scalium"}
-    if status.get("locked"):
-        password = getpass.getpass("Its password for changes: ")
-        headers["Authorization"] = "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()
     send_firmware(f"http://{host}/update", firmware, "firmware", headers=headers)
     print("Installed. The controller restarts with the new firmware.")
 

@@ -32,7 +32,15 @@ enum class Mode : uint8_t {
   X(SunsetShiftMin,  "sunsetShift",  -180,     180,     0)  /* minutes, negative = earlier */ \
   X(SunriseShiftMin, "sunriseShift", -180,     180,     0)                                   \
   X(LatitudeE4,      "latE4",        -900000,  900000,  498400) /* degrees x 10000, Lviv   */ \
-  X(LongitudeE4,     "lonE4",        -1800000, 1800000, 240300)
+  X(LongitudeE4,     "lonE4",        -1800000, 1800000, 240300)                                \
+  X(UnderSensor,     "under",        0,        1,       0)  /* 1: a third sensor watches the space under the stairs */ \
+  X(UnderSteps,      "underSteps",   1,        32,      4)  /* steps lit for it, counted from the top */ \
+  X(UnderTimeoutS,   "underTimeS",   1,        600,     10) /* they go dark this long after its last movement */ \
+  X(Christmas,       "xmas",         0,        1,       0)  /* 1: Christmas looks every day in the hours below */ \
+  X(ChristmasStart,  "xmasStart",    0,        1439,    960)  /* minutes after midnight, local time: 16:00 */ \
+  X(ChristmasEnd,    "xmasEnd",      0,        1439,    1380) /* 23:00; equal to the start: all day */ \
+  X(ChristmasEveryS, "xmasEveryS",   5,        3600,    20) /* seconds each Christmas look is shown */ \
+  X(ChristmasBright, "xmasBright",   1,        100,     25) /* percent, for the Christmas looks */
 
 enum class Setting : uint8_t {
 #define X(name, key, lowest, highest, initial) name,

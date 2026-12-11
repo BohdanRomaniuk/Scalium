@@ -68,8 +68,8 @@ class Stairs {
   // Everything the controller decided so far, as one line: what happened, at which end
   // and, if anybody is still expected to arrive, how many ("+1").
   std::string story() const {
-    static const char* names[] = {"start", "ignored", "joined", "both", "arrived",
-                                  "again", "back", "noted", "dark", "timeout"};
+    static const char* names[] = {"start", "ignored", "joined", "both", "arrived", "again", "back",
+                                  "noted", "dark", "timeout", "under", "underdark", "xmas", "xmasover"};
     std::string text;
     for (const WalkEvent& event : events_) {
       if (!text.empty()) text += ' ';
@@ -79,6 +79,8 @@ class Stairs {
     }
     return text;
   }
+
+  void holdUntilQuiet() { walk_.holdUntilQuiet(nowMs_); }
 
   // "####......" style picture of the staircase, first step on the left.
   const char* picture() {
@@ -504,6 +506,26 @@ void test_reset_switches_everything_off() {
   TEST_ASSERT_EQUAL(int(Phase::Idle), int(walk.phase()));
 }
 
+// The stairs were lit for another reason (the Christmas hours) and that reason has ended:
+// every step stays lit, no sensor can end it, only quiet can.
+void test_hold_until_quiet() {
+  Stairs s;
+  s.runUntil(1000);
+  s.holdUntilQuiet();
+  TEST_ASSERT_EQUAL(kSteps, s.litCount());
+  TEST_ASSERT_EQUAL(int(Phase::Active), int(s.walk().phase()));
+  s.pulse(End::Last, 3000, 2000);  // on a plain walk this would be the walker arriving
+  s.runUntil(6000);
+  TEST_ASSERT_EQUAL(kSteps, s.litCount());
+  TEST_ASSERT_EQUAL_STRING("noted@last", s.story().c_str());
+  // Quiet from 5.15 s: all steps go dark together 10 s later.
+  s.runUntil(15100);
+  TEST_ASSERT_EQUAL(kSteps, s.litCount());
+  s.runUntil(15300);
+  TEST_ASSERT_EQUAL(0, s.litCount());
+  TEST_ASSERT_TRUE(s.walk().timedOut());
+}
+
 // ---------------------------------------------------------------- the list of decisions
 
 void test_sensor_measures_its_pulse() {
@@ -634,6 +656,7 @@ int main() {
   RUN_TEST(test_quick_off_disabled);
   RUN_TEST(test_walk_across_clock_wrap);
   RUN_TEST(test_reset_switches_everything_off);
+  RUN_TEST(test_hold_until_quiet);
   RUN_TEST(test_sensor_measures_its_pulse);
   RUN_TEST(test_story_of_a_plain_walk);
   RUN_TEST(test_story_of_a_follower);

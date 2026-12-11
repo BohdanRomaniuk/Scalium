@@ -11,6 +11,10 @@ at each end.
   Nothing blinks, nothing moves faster than a slow breath.
 - Whenever the two sensors do not add up to one person walking one way, it **stays lit** and
   switches off by a timer. It never guesses its way into leaving somebody in the dark.
+- Optional **third sensor under the stairs**: somebody walking underneath gets the top four
+  steps lit, until 10 seconds after they leave. Off until switched on on the page.
+- Optional **Christmas mode**: every day between two times you choose, all steps are lit with
+  twelve colourful looks taking turns, and walking makes no difference.
 - One web page for everything: settings, a live view of the stairs, a list of what the sensors
   reported and what was decided, Wi-Fi, firmware updates.
 
@@ -65,10 +69,12 @@ Lviv, and that it stays within two minutes of an independent astronomy library t
 *Night starts after sunset by* and *Night ends after sunrise by* move the two moments by up to
 three hours either way.
 
-The clock comes from the internet (NTP) and runs on UTC. There is no time zone to set and no
-daylight saving time to get wrong; the page shows times in the time zone of the phone that
-views it. **Without a clock** (no Wi-Fi, no internet) the controller waits 20 seconds after
-start-up and then treats every hour as night, so the stairs still work.
+The clock comes from the internet (NTP) and runs on UTC; sunrise and sunset need no time zone,
+and the page shows times in the time zone of the phone that views it. Only the Christmas hours
+are local time: the time zone rule is `kTimeZone` in `include/config.h` (Lviv, summer time
+included), and has to be changed there for a staircase elsewhere. **Without a clock** (no
+Wi-Fi, no internet) the controller waits 20 seconds after start-up and then treats every hour
+as night, so the stairs still work; Christmas mode waits for the clock.
 
 ### Looks
 
@@ -93,6 +99,50 @@ Every look is checked by the tests: warm everywhere (never more green than red, 
 than green), never close to dark on a lit step, no LED changing by more than 3 of 255 levels from
 one picture to the next, and no jump when the effect clock starts again.
 
+### Under the stairs
+
+A third motion sensor (GPIO 21) can watch the space under the stairs. With *Use the sensor
+under the stairs* ticked, somebody walking there gets the top steps lit (4 by default, counted
+from the last step, `kLastStepIsTop` in `include/config.h`), in the look of the day. They stay
+lit while the sensor sees movement and go dark slowly 10 s after it last did. It keeps the hours
+of the stairs: at night only, unless *React* says otherwise. A walk on the stairs at the same
+time goes on as usual; the steps over the space below just wait until that is quiet too.
+Unticked, the sensor is ignored completely, wired or not.
+
+### Christmas mode
+
+With *Christmas mode* ticked, every day from *Every day from* to *Until* (local time; the
+hours may run over midnight, and the same two times mean all day) all steps are lit and the
+sensors make no difference. Twelve looks take turns, each shown for *Next look every* (20 s)
+and blending into the next over 3 seconds:
+
+| Look | |
+|---|---|
+| Blend wave | Two hues drifting round the colour wheel, blending into each other in a slow wave. |
+| Emerald | Shades of Christmas-tree green moving like slow clouds. |
+| Party | Purple, blue, pink, orange and yellow waves running up the stairs. |
+| Rainbow | A rainbow marching along the stairs, its bands slowly widening and narrowing. |
+| Dusk | Deep red, orange and violet clouds, like a winter evening sky. |
+| Landscape | Green, gold and sky blue, flowing down the stairs. |
+| Two sines | Two coloured waves, at different speeds, passing through each other. |
+| Pink splash | Red and magenta clouds. |
+| Lagoon | Blue, cyan and yellow waves. |
+| Fairy lights | A green tree with coloured bulbs glowing up and fading here and there. |
+| Aurora | Green, blue and violet clouds, like northern lights. |
+| Frost | Deep blue, sky blue and white clouds. |
+
+They come from the SmartChristmasTree sketch in the author's
+[Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree)
+repository, slowed down and made seamless for stairs: the same rules as for the warm looks
+(no LED changes by more than 3 of 255 levels from one picture to the next, no jump when the
+clock starts again), except that colours are free; nothing is ever close to dark either.
+
+Christmas mode has its own *Brightness* (25 %). The power limit holds as always; with 3 A the
+looks reach between 17 % (Pink splash, Frost, Aurora) and 44 % (Fairy lights) before they are
+held back. *React: Off* switches Christmas mode off too. When the hours end, at night the
+steps stay lit, showing the last Christmas look, until nobody has moved for 10 s, so nobody is
+left in the dark on the stairs; by day they fade out at once.
+
 ### Brightness and the power supply
 
 The picture is dimmed whenever it would need more current than the supply can deliver
@@ -111,6 +161,7 @@ that can carry it, and then a higher `kSupplyLimitMa`.
 | LEDs | WS2812B, 14 steps x 36 = 504 LEDs, data on GPIO 16 (labelled `RX2`) |
 | Sensor at the first step | signal on GPIO 19 (`D19`). The first step is the one where the LED strip starts. |
 | Sensor at the last step | signal on GPIO 17 (`TX2`) |
+| Sensor under the stairs (optional) | signal on GPIO 21 (`D21`). Ignored until ticked on the page. |
 | Power supply | 5 V, 3 A |
 
 Motion sensors such as HC-SR501 or AM312 connect as they are: signal straight to the GPIO (their
@@ -221,8 +272,16 @@ Everything is changed on the page and stored in the controller at once.
 | Latitude, longitude | 49.84, 24.03 | |
 | Night starts after sunset by | 0 min | Negative: before sunset. |
 | Night ends after sunrise by | 0 min | Negative: before sunrise. |
+| Use the sensor under the stairs | off | See [Under the stairs](#under-the-stairs). |
+| Steps to light, from the top | 4 | |
+| Go dark after no movement there for | 10 s | |
+| Christmas mode | off | See [Christmas mode](#christmas-mode). |
+| Every day from, Until | 16:00, 23:00 | Local time. |
+| Next look every | 20 s | |
+| Brightness (Christmas) | 25 % | |
 
-The two **Try it** buttons act as if a sensor had fired. They work by day as well.
+The **Try it** buttons act as if a sensor had fired. They work by day as well. The one for the
+sensor under the stairs is shown once that sensor is ticked.
 
 Fade times, frame rate and everything that describes the hardware are in `include/config.h`
 and need a rebuild. The full list of settings with their ranges is one table in
@@ -317,11 +376,11 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
   must be addressed to the controller by its number or by `scalium` / `scalium.local`. Together
   these keep a web page from somewhere else, opened on a phone in the same Wi-Fi, from
   reconfiguring or reflashing the controller behind your back.
-- **System > Password for changes** adds a password (user name `admin`). Reading the status
-  stays open. The page is plain HTTP, so the password is only as private as your Wi-Fi.
-- The Wi-Fi password and the admin password are stored in the chip's flash, not encrypted.
-  They are never sent back over the network, never shown on the page and never printed to the
-  serial port. Somebody with the board in their hands and a USB cable can read them out.
+- There is no password for the page: anybody in your Wi-Fi can open it and change settings,
+  so the Wi-Fi password is what keeps strangers out.
+- The Wi-Fi password is stored in the chip's flash, not encrypted. It is never sent back over
+  the network, never shown on the page and never printed to the serial port. Somebody with
+  the board in their hands and a USB cable can read it out.
 - Nothing is sent to the internet except the question for the time.
 
 ## The pieces
@@ -347,7 +406,7 @@ calls (`src/web.cpp` lists them all):
 | `GET /api/status` | What the stairs are doing, sensors, sun times, the list of decisions. |
 | `GET /api/settings` | All settings with their allowed ranges. |
 | `POST /api/settings` | Change settings: `key=value` pairs, keys as in `settings.h`. |
-| `POST /api/trigger` | `end=first` or `end=last`: act as if that sensor had fired. |
+| `POST /api/trigger` | `end=first`, `end=last` or `end=under`: act as if that sensor had fired. |
 | `POST /update` | New firmware, as a file upload in the field `firmware`. |
 
 Requests that change something need the header `X-Requested-With: scalium`. From PowerShell:
@@ -379,8 +438,10 @@ Another number of steps or LEDs, other pins, another power supply: `include/conf
 `python build.py --test --upload`. Steps of different lengths are supported by the logic
 (`Layout` in `lib/stairs/src/stairs/renderer.h`); `src/main.cpp` builds the layout.
 
-A new look is one more entry in `EffectId`, a name in `effectName()`, a case in
-`effectColor()` and its weight in `lookWeight()` (`lib/stairs/src/stairs/effects.h` and
-`effects.cpp`), and a higher upper limit for `effect` in `settings.h`. The build and the tests
-point out whichever of these was forgotten, and check by themselves that the new look is warm
-everywhere, never flickers and stays within the power supply.
+A new warm look is one more entry in `EffectId` before `BlendWave`, a name in `effectName()`, a
+case in `effectColor()` and its weight in `lookWeight()` (`lib/stairs/src/stairs/effects.h`
+and `effects.cpp`), and a higher upper limit for `effect` in `settings.h`. A new Christmas look
+is an entry before `Count`, a name, and a case in `christmasColor()`
+(`lib/stairs/src/stairs/christmas.cpp`). The build and the tests point out whichever of these
+was forgotten, and check by themselves that the new look follows the rules above, never
+flickers and stays within the power supply.

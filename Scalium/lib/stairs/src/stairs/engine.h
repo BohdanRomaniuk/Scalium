@@ -20,20 +20,25 @@ enum class ArmReason : uint8_t {
   AnyTime,          // Motion mode
   AlwaysOn,         // On mode
   SwitchedOff,      // Off mode
+  Christmas,        // Christmas hours: every step lit with the Christmas looks
 };
 
 // The fixed facts about one staircase: its shape, its power supply, how it fades.
 struct EngineConfig {
   Layout layout;
   PowerModel power;
-  uint16_t frameMs = 20;          // time between two pictures
-  uint16_t fadeInMs = 400;        // a step coming on
-  uint16_t fadeOutMs = 700;       // a step going off behind a walker
-  uint16_t timeoutFadeMs = 2500;  // all steps going off together after a timeout
+  uint16_t frameMs = 20;            // time between two pictures
+  uint16_t fadeInMs = 400;          // a step coming on
+  uint16_t fadeOutMs = 700;         // a step going off behind a walker
+  uint16_t timeoutFadeMs = 2500;    // steps going off together: after a timeout, or when nobody is under the stairs any more
+  uint16_t christmasBlendMs = 3000; // one Christmas look blending into the next
   // Until the clock is set nobody knows whether it is night. In Auto mode movement is
   // ignored for this long after start-up to give the clock a chance; if it is still not
   // set after that, every hour counts as night so the stairs work without internet.
   uint32_t clockGraceMs = 20000;
+  // The top of the stairs. The steps lit for the sensor under the stairs are counted from
+  // this end, because the space under a staircase is under its top steps.
+  End top = End::Last;
 };
 
 // Everything the engine is told about the outside world.
@@ -41,11 +46,18 @@ struct EngineInput {
   uint32_t nowMs = 0;        // milliseconds since start-up; may wrap round
   bool pinFirst = false;     // level of the sensor input wired for the first step
   bool pinLast = false;      // level of the sensor input wired for the last step
+  bool pinUnder = false;     // level of the input of the sensor under the stairs
   bool testFirst = false;    // true once: act as if the first-step sensor had fired
   bool testLast = false;     // true once: act as if the last-step sensor had fired
-  bool clockSet = false;     // whether utcNow can be trusted
+  bool testUnder = false;    // true once: act as if the sensor under the stairs had fired
+  bool clockSet = false;     // whether utcNow and localMinute can be trusted
   int64_t utcNow = 0;        // seconds since 1970-01-01 00:00 UTC
+  int16_t localMinute = -1;  // minutes since midnight in local time, 0..1439
 };
+
+// The motion sensors, in the order of EngineState::sensor.
+enum class SensorId : uint8_t { First = 0, Last = 1, Under = 2 };
+constexpr uint8_t kSensorCount = 3;
 
 struct SensorState {
   bool active = false;         // reporting movement (filtered)
@@ -75,11 +87,15 @@ struct EngineState {
   uint32_t walks = 0;
   uint32_t litMask = 0;     // bit n set: step n should be lit
   bool glowing = false;     // at least one LED is on or still fading
-  EffectId effect = EffectId::WarmWhite;
+  EffectId effect = EffectId::WarmWhite;  // the look shown, or shown last
   float currentMa = 0.0f;
   bool powerLimited = false;   // the picture is dimmer than the brightness setting asks for
   float brightnessShown = 0.0f;  // 0..1: the brightness actually used
-  SensorState sensor[2];    // [0] at the first step, [1] at the last step
+  SensorState sensor[kSensorCount];  // see SensorId
+  bool underEnabled = false;  // the sensor under the stairs is switched on
+  bool underLit = false;      // the steps above it are lit for somebody under the stairs
+  bool christmas = false;     // within the Christmas hours
+  int16_t localMinute = -1;   // local time as the engine last saw it, -1 if not known
   bool armed = false;
   ArmReason reason = ArmReason::WaitingForClock;
   bool clockSet = false;
@@ -88,6 +104,10 @@ struct EngineState {
   EventRecord events[kMaxEventRecords];  // the most recent decisions, newest first
   uint8_t eventCount = 0;
 };
+
+// True if `minute` (since midnight) lies within the daily hours from `start` up to `end`.
+// Hours may run over midnight (22:00 to 02:00); a start equal to the end means all day.
+bool withinHours(int32_t minute, int32_t start, int32_t end);
 
 // The whole staircase in one object: sensors in, pictures out.
 //
@@ -117,16 +137,26 @@ class Engine {
 
  private:
   void updateNight(const EngineInput& input);
+  void decideArming(const EngineInput& input);
+  void updateUnderStairs(uint32_t nowMs, bool testing);
+  bool underStep(uint8_t step) const;
+  void beginChristmas(uint32_t nowMs);
+  void endChristmas(uint32_t nowMs);
+  void advanceChristmas(uint32_t nowMs);
+  void drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb);
+  float christmasBrightness() const;
   void chooseLook(uint32_t nowMs);
   void record(const WalkEvent& event);
 
   EngineConfig config_;
   Settings settings_;
-  MotionSensor sensors_[2];
+  MotionSensor sensors_[kSensorCount];
   WalkController walk_;
   Renderer renderer_;
   bool lit_[kMaxSteps] = {};
-  uint16_t fadeOutMs_;
+  uint16_t fadeOut_[kMaxSteps] = {};
+  // Steps that go dark slowly, all together, rather than one by one behind a walker.
+  bool slowFade_[kMaxSteps] = {};
 
   bool graceOver_ = false;
   uint32_t lastNightCheckMs_ = 0;
@@ -136,6 +166,11 @@ class Engine {
   bool clockSet_ = false;
   SunState sun_;
   bool sunKnown_ = false;
+  int16_t localMinute_ = -1;
+
+  // Somebody under the stairs, and when the sensor there last saw movement.
+  bool underActive_ = false;
+  uint32_t underLastMs_ = 0;
 
   // The look of the current lit period. Fixed while any LED is on, so that a second
   // walker arriving does not make the picture jump.
@@ -143,6 +178,17 @@ class Engine {
   int8_t direction_ = 1;
   uint32_t seed_ = 0;
   uint32_t lastWalkCount_ = 0;
+
+  // Christmas hours. The looks change every few seconds, each blending into the next.
+  bool christmasNow_ = false;    // within the hours
+  bool christmasShown_ = false;  // the picture shows them: within the hours, and until dark after
+  EffectId christmasLook_ = EffectId::WarmWhite;  // not a Christmas look yet: the first comes next
+  EffectId christmasFrom_ = EffectId::WarmWhite;  // the look it is blending from
+  float fromBrightness_ = 0.0f;                   // ... and the brightness that look had
+  uint32_t christmasLookMs_ = 0;                  // when the current look began
+  bool christmasBlending_ = false;
+  float christmasShare_ = 1.0f;  // share of the brightness the supply allows the current look
+  bool christmasShareDue_ = true;
 
   // The engine's own clock: counts on where the millisecond counter it is given wraps.
   bool clockStarted_ = false;

@@ -21,10 +21,9 @@
 //   GET  /api/status      what the stairs are doing right now
 //   GET  /api/settings    all settings with their allowed ranges
 //   POST /api/settings    change settings: key=value pairs, keys as in settings.h
-//   POST /api/trigger     end=first|last: act as if that sensor had fired
+//   POST /api/trigger     end=first|last|under: act as if that sensor had fired
 //   GET  /api/networks    Wi-Fi networks in range
 //   POST /api/wifi        name=...&password=...: store and restart
-//   POST /api/password    password=...: protect changes (empty removes the protection)
 //   POST /api/restart
 //   POST /update          new firmware as a file upload
 //
@@ -42,12 +41,10 @@ namespace {
 
 constexpr char kRequiredHeader[] = "X-Requested-With";
 constexpr char kRequiredValue[] = "scalium";
-constexpr char kAdminUser[] = "admin";
 constexpr char kJson[] = "application/json";
 constexpr char kText[] = "text/plain";
 
 WebServer server(80);
-String adminPassword;
 
 enum class Upload : uint8_t { None, Refused, Running, Received, Failed };
 Upload uploadState = Upload::None;
@@ -153,6 +150,7 @@ const char* reasonName(stairs::ArmReason reason) {
     case stairs::ArmReason::NoClock:         return "no_clock";
     case stairs::ArmReason::AnyTime:         return "any_time";
     case stairs::ArmReason::AlwaysOn:        return "always_on";
+    case stairs::ArmReason::Christmas:       return "christmas";
     case stairs::ArmReason::SwitchedOff:     break;
   }
   return "off";
@@ -170,6 +168,10 @@ const char* eventName(stairs::WalkEventType type) {
     case stairs::WalkEventType::Noted:        return "noted";
     case stairs::WalkEventType::GoingDark:    return "going_dark";
     case stairs::WalkEventType::TimedOut:     return "timed_out";
+    case stairs::WalkEventType::UnderLit:     return "under_lit";
+    case stairs::WalkEventType::UnderDark:    return "under_dark";
+    case stairs::WalkEventType::ChristmasBegan: return "christmas_began";
+    case stairs::WalkEventType::ChristmasEnded: return "christmas_ended";
   }
   return "";
 }
@@ -212,16 +214,11 @@ bool mayRead() {
   return false;
 }
 
-// For requests that change something: they must come from the Scalium page and, if a
-// password is set, from somebody who knows it. Answers the request itself when it
-// returns false.
+// For requests that change something: they must come from the Scalium page. Answers the
+// request itself when it returns false.
 bool mayChange() {
   if (!addressedToController() || server.header(kRequiredHeader) != kRequiredValue) {
     sendError(403, "Changes are only accepted from the Scalium page.");
-    return false;
-  }
-  if (!adminPassword.isEmpty() && !server.authenticate(kAdminUser, adminPassword.c_str())) {
-    server.requestAuthentication(BASIC_AUTH, "Scalium", "Password required.");
     return false;
   }
   return true;
@@ -237,7 +234,7 @@ void handleStatus() {
   const stairs::EngineState& status = snapshot.engine;
   const bool connected = WiFi.status() == WL_CONNECTED;
 
-  Json json(2800);
+  Json json(3300);
   json.object();
   json.add("version", SCALIUM_VERSION);
   json.add("uptime", snapshot.uptimeS);
@@ -245,11 +242,12 @@ void handleStatus() {
   json.add("start", bootguard::startReason());
   json.add("heap", uint32_t(ESP.getFreeHeap()));
   json.add("heapLow", uint32_t(ESP.getMinFreeHeap()));
-  json.add("locked", !adminPassword.isEmpty());
   json.add("time", int64_t(time(nullptr)));
   json.add("clockSet", status.clockSet);
+  json.add("localMin", int32_t(status.localMinute));  // the controller's local time, -1 if not known
   json.add("armed", status.armed);
   json.add("reason", reasonName(status.reason));
+  json.add("christmas", status.christmas);
 
   json.object("sun");
   if (status.clockSet) {
@@ -274,12 +272,14 @@ void handleStatus() {
   json.add("lit", lit);
   json.add("glowing", status.glowing);
   json.add("effect", uint32_t(status.effect));
+  json.add("look", stairs::effectName(status.effect));
+  json.object("under").add("on", status.underEnabled).add("lit", status.underLit).endObject();
   json.add("mA", int32_t(status.currentMa + 0.5f));
   json.add("limitMa", int32_t(config::kSupplyLimitMa));
   json.add("limited", status.powerLimited);
   json.add("shown", int32_t(status.brightnessShown * 1000.0f + 0.5f));  // tenths of a percent
 
-  json.array("sensors");
+  json.array("sensors");  // first step, last step, under the stairs
   for (const stairs::SensorState& sensor : status.sensor) {
     json.object()
         .add("active", sensor.active)
@@ -320,7 +320,7 @@ void handleStatus() {
 }
 
 void sendSettings(const stairs::Settings& settings) {
-  Json json(900);
+  Json json(1500);
   json.object();
   json.object("values");
   for (uint8_t i = 0; i < stairs::kSettingCount; ++i) {
@@ -335,8 +335,13 @@ void sendSettings(const stairs::Settings& settings) {
     json.endArray();
   }
   json.endObject();
-  json.array("effects");
-  for (uint8_t i = 0; i < stairs::kEffectCount; ++i) {
+  json.array("effects");  // the warm looks, numbered as the "effect" setting
+  for (uint8_t i = 0; i < stairs::kWarmLookCount; ++i) {
+    json.add(nullptr, stairs::effectName(stairs::EffectId(i)));
+  }
+  json.endArray();
+  json.array("christmasLooks");  // in the order they are shown
+  for (uint8_t i = stairs::kWarmLookCount; i < stairs::kEffectCount; ++i) {
     json.add(nullptr, stairs::effectName(stairs::EffectId(i)));
   }
   json.endArray();
@@ -373,11 +378,13 @@ void handleTrigger() {
   if (!mayChange()) return;
   const String end = server.arg("end");
   if (end == "first") {
-    shared.simulate[0] = true;
+    shared.simulate[uint8_t(stairs::SensorId::First)] = true;
   } else if (end == "last") {
-    shared.simulate[1] = true;
+    shared.simulate[uint8_t(stairs::SensorId::Last)] = true;
+  } else if (end == "under") {
+    shared.simulate[uint8_t(stairs::SensorId::Under)] = true;
   } else {
-    sendError(400, "end must be first or last");
+    sendError(400, "end must be first, last or under");
     return;
   }
   sendOk();
@@ -422,18 +429,6 @@ void handleWifi() {
   }
   sendOk();
   network::saveWifi(name, password);
-}
-
-void handlePassword() {
-  if (!mayChange()) return;
-  const String password = server.arg("password");
-  if (password.length() > 63) {
-    sendError(400, "The password may have up to 63 characters.");
-    return;
-  }
-  storage::saveAdminPassword(password);
-  adminPassword = password;
-  sendOk();
 }
 
 void handleRestart() {
@@ -512,8 +507,6 @@ void handleNotFound() {
 }  // namespace
 
 void begin() {
-  adminPassword = storage::adminPassword();
-
   static const char* headers[] = {kRequiredHeader};
   server.collectHeaders(headers, 1);
 
@@ -524,7 +517,6 @@ void begin() {
   server.on("/api/trigger", HTTP_POST, handleTrigger);
   server.on("/api/networks", HTTP_GET, handleNetworks);
   server.on("/api/wifi", HTTP_POST, handleWifi);
-  server.on("/api/password", HTTP_POST, handlePassword);
   server.on("/api/restart", HTTP_POST, handleRestart);
   server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateData);
   server.onNotFound(handleNotFound);

@@ -9,14 +9,27 @@ static const char kWebPage[] PROGMEM = R"HTML(<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="icon" href="data:,">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cg fill='none' stroke-width='7' stroke-linecap='round'%3E%3Cpath d='M23 14A9 9 0 0 0 23 32M41 32A9 9 0 0 1 41 50' stroke='%2321703f'/%3E%3Cpath d='M14 50H41M23 32H41M23 14H50' stroke='%2331c469'/%3E%3C/g%3E%3C/svg%3E">
 <title>Scalium</title>
 <style>
-:root{--bg:#14110f;--card:#1f1a17;--line:#3a3029;--text:#f3e9df;--dim:#a8998b;--amber:#ffab4a;--bad:#ff8370}
+:root{--bg:#0f1412;--card:#161d1a;--line:#26332d;--field:#1d2622;--text:#e8f0ec;--dim:#93a39b;--accent:#31c469;--bad:#ff7a6b}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{max-width:560px;margin:0 auto;padding:16px}
-h1{font-size:24px;margin:8px 0 0;color:var(--amber);font-weight:600}
+h1{font-size:24px;margin:8px 0 0;color:var(--text);font-weight:600;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.mark{flex:none}
+header{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px;margin:8px 0 6px}
+header h1{margin:0}
+header #sub{margin:6px 0 0}
+#where{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:14px;color:var(--dim)}
+#where div{display:flex;gap:14px}
+#where span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+#where b{font-weight:400}
+.ico{width:16px;height:16px;flex:none;fill:none;stroke:var(--accent);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mark .tread{stroke:var(--accent);transform-box:fill-box;transform-origin:center;animation:tread 4s cubic-bezier(.2,.7,.2,1) infinite both}
+.mark .t2{animation-delay:.25s} .mark .t3{animation-delay:.5s}
+@keyframes tread{0%{transform:scaleX(0);opacity:0}15%,70%{transform:scaleX(1);opacity:1}85%,100%{transform:scaleX(0);opacity:0}}
+@media (prefers-reduced-motion:reduce){.mark .tread{animation:none}}
 h2{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:0 0 12px;font-weight:600}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:14px 0}
 p{margin:6px 0}
@@ -24,11 +37,11 @@ p{margin:6px 0}
 .big{font-size:18px}
 .bad{color:var(--bad)}
 #stairs{display:flex;gap:3px;margin:14px 0 4px}
-#stairs i{flex:1;height:26px;border-radius:4px;background:#2b241f;transition:background .3s}
-#stairs i.on{background:var(--amber)}
+#stairs i{flex:1;height:26px;border-radius:4px;background:var(--field);transition:background .3s}
+#stairs i.on{background:var(--accent)}
 .ends{display:flex;justify-content:space-between;font-size:13px;color:var(--dim)}
-.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#55483e;margin-right:6px}
-.dot.on{background:var(--amber)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#3d4a44;margin-right:6px}
+.dot.on{background:var(--accent)}
 .dot.bad{background:var(--bad)}
 .ev{display:flex;gap:10px;font-size:14px;margin:5px 0}
 .ev time{color:var(--dim);white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -36,24 +49,43 @@ label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-betwe
 label span{flex:1}
 label small{color:var(--dim)}
 .unit{min-width:36px}
-input,select,button{font:inherit;color:var(--text);background:#2b241f;border:1px solid var(--line);border-radius:9px;padding:8px 10px}
+input,select,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input[type=number]{width:100px}
+input[type=time]{width:120px;color-scheme:dark}
 input.wide,input[type=text],input[type=password]{width:130px}
-input[type=range]{width:150px;padding:0;accent-color:var(--amber)}
-input[type=checkbox]{width:22px;height:22px;accent-color:var(--amber)}
+input[type=range]{width:150px;padding:0;accent-color:var(--accent)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 select{max-width:100%}
-button{cursor:pointer;background:#3a2d20;border-color:#6b4c2a}
-button:active{background:#55402a}
+button{cursor:pointer;background:#1b3a2a;border-color:#2e6b4a}
+button:active{background:#245a3d}
 .row{display:flex;gap:10px;flex-wrap:wrap}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#3a2d20;border:1px solid #6b4c2a;border-radius:10px;padding:8px 16px;opacity:0;transition:opacity .25s;pointer-events:none}
+#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1b3a2a;border:1px solid #2e6b4a;border-radius:10px;padding:8px 16px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
-<h1>Scalium</h1>
+<header>
+<div>
+<h1><svg class="mark" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
+<g fill="none" stroke-width="7" stroke-linecap="round">
+<path d="M23 14A9 9 0 0 0 23 32M41 32A9 9 0 0 1 41 50" stroke="#21703f"/>
+<path class="tread t1" d="M14 50H41"/>
+<path class="tread t2" d="M23 32H41"/>
+<path class="tread t3" d="M23 14H50"/>
+</g>
+</svg>scalium</h1>
 <p class="dim" id="sub">Staircase lighting</p>
+</div>
+<div id="where">
+<span title="Location of the stairs"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0C18.5 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2.3"/></svg><b id="place"></b></span>
+<div>
+<span title="Sunrise" id="riseBox" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M7 20a5 5 0 0 1 10 0M12 3v7M9 6l3-3 3 3M3.5 15.5l1.6.8M20.5 15.5l-1.6.8"/></svg><b id="sunrise"></b></span>
+<span title="Sunset" id="setBox" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M7 20a5 5 0 0 1 10 0M12 3v7M9 7l3 3 3-3M3.5 15.5l1.6.8M20.5 15.5l-1.6.8"/></svg><b id="sunset"></b></span>
+</div>
+</div>
+</header>
 
 <section id="wifiFirst" hidden>
 <h2>Connect to your Wi-Fi</h2>
@@ -68,6 +100,7 @@ button:active{background:#55402a}
 <div class="ends"><span>first step</span><span>last step</span></div>
 <p id="s0"></p>
 <p id="s1"></p>
+<p id="s2" hidden></p>
 <p class="dim" id="power"></p>
 </section>
 
@@ -82,6 +115,18 @@ button:active{background:#55402a}
 </section>
 
 <section>
+<h2>Under the stairs</h2>
+<div id="under"></div>
+<p class="dim">A third motion sensor, watching the space under the stairs. When it sees somebody, the top steps light up, at the same hours as the stairs react to walking. They go dark once it has seen nobody for the time set here.</p>
+</section>
+
+<section>
+<h2>Christmas</h2>
+<div id="xmas"></div>
+<p class="dim" id="xmasNote">Every day between these two times (local time) all steps are lit with the Christmas looks, one after another, and walking makes no difference. Outside them the stairs work as usual.</p>
+</section>
+
+<section>
 <h2>Night</h2>
 <div id="sun"></div>
 <p class="dim">Lviv is 49.84, 24.03. A negative number of minutes means before instead of after.</p>
@@ -93,6 +138,7 @@ button:active{background:#55402a}
 <div class="row">
 <button onclick="trigger('first')">Sensor at the first step</button>
 <button onclick="trigger('last')">Sensor at the last step</button>
+<button id="tryUnder" onclick="trigger('under')" hidden>Sensor under the stairs</button>
 </div>
 </section>
 
@@ -117,9 +163,6 @@ button:active{background:#55402a}
 <p class="dim" id="sys"></p>
 <label><span>New firmware <small>(Scalium_&hellip;.bin)</small></span><input id="fw" type="file" accept=".bin" style="width:170px"></label>
 <div class="row"><button onclick="update()">Install firmware</button><button onclick="restart()">Restart</button></div>
-<label><span>Password for changes</span><input id="admin" type="password" maxlength="63" autocomplete="new-password"></label>
-<div class="row"><button onclick="savePassword()">Set password</button></div>
-<p class="dim"><span id="lock"></span> With a password set, the browser asks for the user name "admin" and that password before it changes anything. Saving an empty field removes it.</p>
 </section>
 </main>
 <div id="toast"></div>
@@ -142,11 +185,24 @@ const FIELDS = [
   ['walk', 'idleTimeoutS', 'Go dark if nobody arrives within', 'number', 's'],
   ['walk', 'minTravMs', 'Fastest possible walk', 'number', 'ms'],
   ['walk', 'swapSensors', 'Swap the two sensors', 'check'],
+  ['under', 'under', 'Use the sensor under the stairs', 'check'],
+  ['under', 'underSteps', 'Steps to light, from the top', 'number', 'steps'],
+  ['under', 'underTimeS', 'Go dark after no movement there for', 'number', 's'],
+  ['xmas', 'xmas', 'Christmas mode', 'check'],
+  ['xmas', 'xmasStart', 'Every day from', 'time'],
+  ['xmas', 'xmasEnd', 'Until', 'time'],
+  ['xmas', 'xmasEveryS', 'Next look every', 'number', 's'],
+  ['xmas', 'xmasBright', 'Brightness', 'range', '%'],
   ['sun', 'latE4', 'Latitude', 'degrees'],
   ['sun', 'lonE4', 'Longitude', 'degrees'],
   ['sun', 'sunsetShift', 'Night starts after sunset by', 'number', 'min'],
   ['sun', 'sunriseShift', 'Night ends after sunrise by', 'number', 'min'],
 ];
+
+// Times of day are kept as minutes after midnight.
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const minutesOf = text => { const m = /^(\d\d):(\d\d)/.exec(text); return m ? +m[1] * 60 + +m[2] : NaN; };
+let values = {};  // the settings as last received
 
 let toastTimer;
 function toast(text, bad) {
@@ -184,9 +240,9 @@ function buildSettings(data) {
       (extra || data.effects).forEach((name, i) => input.add(new Option(name, i)));
     } else {
       input = document.createElement('input');
-      input.type = kind === 'check' ? 'checkbox' : kind === 'range' ? 'range' : 'number';
+      input.type = kind === 'check' ? 'checkbox' : kind === 'range' ? 'range' : kind === 'time' ? 'time' : 'number';
       if (kind === 'degrees') { input.className = 'wide'; input.step = 0.0001; input.min = range[0] / 1e4; input.max = range[1] / 1e4; }
-      else if (kind !== 'check') { input.min = range[0]; input.max = range[1]; }
+      else if (kind !== 'check' && kind !== 'time') { input.min = range[0]; input.max = range[1]; }
     }
     input.id = 'f_' + key;
     row.appendChild(input);
@@ -199,7 +255,8 @@ function buildSettings(data) {
     }
     input.onchange = () => {
       let value = kind === 'check' ? (input.checked ? 1 : 0) :
-        kind === 'degrees' ? Math.round(input.value * 1e4) : Math.round(input.value);
+        kind === 'degrees' ? Math.round(input.value * 1e4) :
+        kind === 'time' ? minutesOf(input.value) : Math.round(input.value);
       if (!Number.isFinite(value)) return;
       post('/api/settings', {[key]: value}).then(r => r && fillSettings(r));
     };
@@ -210,14 +267,20 @@ function buildSettings(data) {
 }
 
 function fillSettings(data) {
+  values = data.values;
   for (const [, key, , kind] of FIELDS) {
     const input = $('f_' + key), value = data.values[key];
     if (document.activeElement === input && kind !== 'check' && kind !== 'select') continue;
     if (kind === 'check') input.checked = value !== 0;
     else if (kind === 'degrees') input.value = value / 1e4;
+    else if (kind === 'time') input.value = hhmm(value);
     else input.value = value;
     if (kind === 'range') $('u_' + key).textContent = value + ' %';
   }
+  $('tryUnder').hidden = !values.under;
+  if (data.christmasLooks) $('xmasNote').textContent = 'Every day between these two times (local time) all steps are lit with ' +
+    'the Christmas looks, one after another: ' + data.christmasLooks.join(', ') + '. Walking makes no difference ' +
+    'then; outside these hours the stairs work as usual. The same two times mean all day.';
 }
 
 // ---- status ----
@@ -227,26 +290,48 @@ const STARTS = {power: 'power-up', restart: 'a restart', crash: 'a crash', watch
 const ago = s => s < 0 ? 'has not fired yet' : s < 90 ? 'fired ' + s + ' s ago' : 'fired ' + Math.round(s / 60) + ' min ago';
 
 function stateText(s) {
+  if (s.reason === 'christmas') return 'Christmas mode: ' + s.look;
   if (s.reason === 'always_on') return 'Always on';
   if (s.reason === 'off') return 'Switched off';
   if (s.phase === 'active') {
+    if (s.twoWay && s.events.length && s.events[0].type === 'christmas_ended') return 'Christmas hours are over: lights stay on until all is quiet';
     if (s.twoWay) return 'Both sensors fired close together: lights stay on until all is quiet';
     const way = s.direction > 0 ? 'from the first step to the last' : 'from the last step to the first';
     return (s.occupants > 1 ? s.occupants + ' people' : 'Someone') + ' on the stairs, walking ' + way;
   }
   if (s.phase === 'leaving') return 'The walker has arrived, going dark in a moment';
   if (s.phase === 'switching_off') return 'Going dark behind the walker';
+  if (s.under.lit) return 'Somebody under the stairs: the top steps are lit';
   return s.glowing ? 'Fading out' : 'Dark, waiting for movement';
+}
+
+// The header: where the stairs are, and today's sunset and sunrise. The controller reports
+// the last and the next of them (one is always a sunset, the other a sunrise) with the
+// night shifts included, so the shifts are taken off again here.
+const degrees = (e4, plus, minus) => (Math.abs(e4) / 1e4).toFixed(2) + '° ' + (e4 < 0 ? minus : plus);
+function showSunTimes(s) {
+  if (values.latE4 !== undefined) $('place').textContent = degrees(values.latE4, 'N', 'S') + ', ' + degrees(values.lonE4, 'E', 'W');
+  const events = s.sun ? [s.sun.previous, s.sun.next].filter(e => e) : [];
+  const set = events.find(e => e.sunset), rise = events.find(e => !e.sunset);
+  $('setBox').hidden = !set;
+  $('riseBox').hidden = !rise;
+  if (set) $('sunset').textContent = clock(set.t - (values.sunsetShift || 0) * 60);
+  if (rise) $('sunrise').textContent = clock(rise.t - (values.sunriseShift || 0) * 60);
 }
 
 function nightText(s) {
   const next = s.sun && s.sun.next ? clock(s.sun.next.t) : null;
+  const hours = values.xmasStart === values.xmasEnd ? 'all day' : 'from ' + hhmm(values.xmasStart) + ' to ' + hhmm(values.xmasEnd);
+  const xmas = values.xmas && s.clockSet ? ' Christmas mode ' + hours + '.' : '';
   switch (s.reason) {
-    case 'night': return 'It is night: the stairs react to movement.' + (next ? ' Sunrise at ' + next + '.' : '');
-    case 'day': return 'It is day: the stairs rest.' + (next ? ' They wake at sunset, ' + next + '.' : '');
+    case 'christmas': return 'Christmas hours, ' + hours + ': all steps lit, walking makes no difference.';
+    case 'night': return 'It is night: the stairs react to movement.' + (next ? ' Sunrise at ' + next + '.' : '') + xmas;
+    case 'day': return 'It is day: the stairs rest.' + (next ? ' They wake at sunset, ' + next + '.' : '') + xmas;
     case 'waiting_for_clock': return 'Just started, waiting for the clock.';
-    case 'no_clock': return 'The clock is not set (no internet yet), so every hour counts as night.';
-    case 'any_time': return 'The stairs react to movement day and night.';
+    case 'no_clock': return 'The clock is not set (no internet yet), so every hour counts as night.' +
+      (values.xmas ? ' Christmas mode waits for the clock.' : '');
+    case 'any_time': return 'The stairs react to movement day and night.' + xmas;
+    case 'always_on': return xmas.trim();
     default: return '';
   }
 }
@@ -276,7 +361,11 @@ function eventText(e) {
     case 'came_back': return fired + ' during the wait: lights stay on';
     case 'noted': return fired + ': nothing changes, waiting for quiet';
     case 'going_dark': return 'Going dark, starting at the ' + where + ' step';
-    case 'timed_out': return 'Nobody arrived at the other end: fading out';
+    case 'timed_out': return 'No movement for a while: fading out';
+    case 'under_lit': return 'Sensor under the stairs fired: the top steps light up';
+    case 'under_dark': return 'Nobody under the stairs any more: the top steps go dark';
+    case 'christmas_began': return 'Christmas hours began: all steps lit, the looks change in turn';
+    case 'christmas_ended': return 'Christmas hours are over';
   }
   return e.type;
 }
@@ -323,9 +412,12 @@ function showStatus(s) {
   $('night').textContent = nightText(s);
   sensorLine($('s0'), 'Sensor at the first step', s.sensors[0]);
   sensorLine($('s1'), 'Sensor at the last step', s.sensors[1]);
+  $('s2').hidden = !s.under.on;
+  if (s.under.on) sensorLine($('s2'), 'Sensor under the stairs', s.sensors[2]);
   let power = 'Drawing about ' + (s.mA / 1000).toFixed(1) + ' A of ' + (s.limitMa / 1000).toFixed(1) + ' A';
   if (s.limited) {
-    const asked = $('f_brightness') ? +$('f_brightness').value : 0;
+    const slider = $(s.christmas ? 'f_xmasBright' : 'f_brightness');
+    const asked = slider ? +slider.value : 0;
     power += s.shown / 10 < asked - 0.5 ?
       '. Brightness is held at ' + Math.round(s.shown / 10) + ' %: all that the power supply can give to every step at once.' :
       ' (dimmed a little to stay within the power supply)';
@@ -340,10 +432,11 @@ function showStatus(s) {
     'Trying to reach "' + w.name + '"...';
   $('wifiFirst').hidden = !!w.name;
   $('sub').textContent = s.clockSet ? new Date(s.time * 1000).toLocaleString() : 'Staircase lighting';
+  showSunTimes(s);
   const up = s.uptime, h = Math.floor(up / 3600), m = Math.floor(up % 3600 / 60);
   $('sys').textContent = 'Version ' + s.version + ', running for ' + (h ? h + ' h ' : '') + m + ' min, ' + s.walks +
-    ' walks. Last started by ' + (STARTS[s.start] || 'something unknown') + '. Free memory ' + Math.round(s.heap / 1024) + ' kB.';
-  $('lock').textContent = s.locked ? 'A password is set.' : 'No password is set.';
+    ' walks. Last started by ' + (STARTS[s.start] || 'something unknown') + '. Free memory ' + Math.round(s.heap / 1024) + ' kB.' +
+    (s.localMin >= 0 ? ' Its clock says ' + hhmm(s.localMin) + ' local time.' : '');
   showEvents(s);
   $('sys').className = s.start in STARTS && s.start !== 'power' && s.start !== 'restart' ? 'dim bad' : 'dim';
   if (!hadStatus && !w.connected) scan();  // setting up: offer the list straight away
@@ -380,11 +473,6 @@ function saveWifi() {
       'the name or the password was not right: join it and enter them again.';
     $('wifiState').textContent = wifiNote;
   });
-}
-
-function savePassword() {
-  post('/api/password', {password: $('admin').value}, $('admin').value ? 'Password set' : 'Password removed');
-  $('admin').value = '';
 }
 
 function restart() { post('/api/restart', {}, 'Restarting...'); }

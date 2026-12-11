@@ -1,7 +1,7 @@
-// Scalium: staircase lighting for an ESP32, an addressable LED strip and two motion sensors.
+// Scalium: staircase lighting for an ESP32, an addressable LED strip and motion sensors.
 //
-// This file is the lights task. It only connects hardware to logic: read the two sensor
-// pins and the clock, hand them to the engine, send the picture the engine draws to the
+// This file is the lights task. It only connects hardware to logic: read the sensor pins
+// and the clock, hand them to the engine, send the picture the engine draws to the
 // LED strip. All decisions are made in lib/stairs, which has no hardware in it and is
 // covered by the tests in test/.
 //
@@ -37,7 +37,9 @@ stairs::EngineConfig engineConfig() {
   c.fadeInMs = config::kFadeInMs;
   c.fadeOutMs = config::kFadeOutMs;
   c.timeoutFadeMs = config::kTimeoutFadeMs;
+  c.christmasBlendMs = config::kChristmasBlendMs;
   c.clockGraceMs = config::kClockGraceMs;
+  c.top = config::kLastStepIsTop ? stairs::End::Last : stairs::End::First;
   return c;
 }
 
@@ -53,6 +55,20 @@ void useSettings(const stairs::Settings& settings) {
 
 double secondsSinceStart() { return double(esp_timer_get_time()) / 1e6; }
 
+// Minutes since local midnight, for the Christmas hours. Worked out only when the second
+// changes: applying the time zone rule takes a moment.
+int16_t localMinute(time_t now) {
+  static time_t lastNow = 0;
+  static int16_t minute = -1;
+  if (now != lastNow) {
+    lastNow = now;
+    struct tm local;
+    localtime_r(&now, &local);
+    minute = int16_t(local.tm_hour * 60 + local.tm_min);
+  }
+  return minute;
+}
+
 }  // namespace
 
 void setup() {
@@ -61,9 +77,15 @@ void setup() {
   Serial.printf("\nScalium %s, built %s %s\n", SCALIUM_VERSION, __DATE__, __TIME__);
   bootguard::begin();
 
-  // Pull-down: a sensor wire that has come loose reads as "no movement".
+  // Pull-down: a sensor wire that has come loose, or a sensor that is not fitted, reads as
+  // "no movement".
   pinMode(config::kPinSensorFirst, INPUT_PULLDOWN);
   pinMode(config::kPinSensorLast, INPUT_PULLDOWN);
+  pinMode(config::kPinSensorUnder, INPUT_PULLDOWN);
+
+  // Local time, for the Christmas hours (network.cpp sets the same rule with the clock).
+  setenv("TZ", config::kTimeZone, 1);
+  tzset();
 
   led::begin();
 
@@ -93,11 +115,14 @@ void loop() {
   input.nowMs = nowMs;
   input.pinFirst = digitalRead(config::kPinSensorFirst) == HIGH;
   input.pinLast = digitalRead(config::kPinSensorLast) == HIGH;
+  input.pinUnder = digitalRead(config::kPinSensorUnder) == HIGH;
   input.testFirst = shared.simulate[0].exchange(false);
   input.testLast = shared.simulate[1].exchange(false);
+  input.testUnder = shared.simulate[2].exchange(false);
   const time_t now = time(nullptr);
   input.clockSet = now >= kEarliestValidTime;
   input.utcNow = int64_t(now);
+  input.localMinute = input.clockSet ? localMinute(now) : -1;
   engine.update(input);
   seriallog::report(engine.state(nowMs), sensorsSwapped);
 

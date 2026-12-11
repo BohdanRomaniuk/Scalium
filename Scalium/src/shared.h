@@ -33,8 +33,9 @@ class Shared {
   Status status();
   void setStatus(const Status& status);
 
-  // Set by the web page to make the lights task behave as if a sensor had fired.
-  std::atomic<bool> simulate[2] = {{false}, {false}};
+  // Set by the web page to make the lights task behave as if a sensor had fired; in the
+  // order of stairs::SensorId (first step, last step, under the stairs).
+  std::atomic<bool> simulate[stairs::kSensorCount] = {{false}, {false}, {false}};
 
  private:
   SemaphoreHandle_t lock_ = nullptr;

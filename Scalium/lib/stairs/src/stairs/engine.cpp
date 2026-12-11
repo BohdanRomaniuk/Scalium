@@ -15,8 +15,14 @@ constexpr uint32_t kLongestFrameMs = 100;
 
 }  // namespace
 
-Engine::Engine(const EngineConfig& config)
-    : config_(config), renderer_(config.layout), fadeOutMs_(config.fadeOutMs) {
+bool withinHours(int32_t minute, int32_t start, int32_t end) {
+  if (start == end) return true;
+  if (start < end) return minute >= start && minute < end;
+  return minute >= start || minute < end;  // over midnight
+}
+
+Engine::Engine(const EngineConfig& config) : config_(config), renderer_(config.layout) {
+  for (uint16_t& ms : fadeOut_) ms = config.fadeOutMs;
   applySettings(settings_);
 }
 
@@ -34,11 +40,12 @@ void Engine::applySettings(const Settings& settings) {
   walk_.configure(timing);
 
   if (settings.get(Setting::RotateEffects) == 0) effect_ = EffectId(settings.get(Setting::Effect));
-  // Mode, place or shifts may have changed.
+  // Mode, place, shifts or the Christmas hours may have changed.
   nightCheckDue_ = true;
   sunKnown_ = false;
   // Brightness, look or warmth may have changed.
   shareDue_ = true;
+  christmasShareDue_ = true;
 }
 
 void Engine::update(const EngineInput& input) {
@@ -56,28 +63,82 @@ void Engine::update(const EngineInput& input) {
 
   // A test trigger works by day as well: the point of it is to see something happen.
   const bool testing = input.testFirst || input.testLast;
-  if (input.testFirst) sensors_[0].simulate();
-  if (input.testLast) sensors_[1].simulate();
+  if (input.testFirst) sensors_[uint8_t(SensorId::First)].simulate();
+  if (input.testLast) sensors_[uint8_t(SensorId::Last)].simulate();
+  if (input.testUnder) sensors_[uint8_t(SensorId::Under)].simulate();
 
   const bool swap = settings_.get(Setting::SwapSensors) != 0;
-  sensors_[0].update(swap ? input.pinLast : input.pinFirst, nowMs);
-  sensors_[1].update(swap ? input.pinFirst : input.pinLast, nowMs);
+  sensors_[uint8_t(SensorId::First)].update(swap ? input.pinLast : input.pinFirst, nowMs);
+  sensors_[uint8_t(SensorId::Last)].update(swap ? input.pinFirst : input.pinLast, nowMs);
+  sensors_[uint8_t(SensorId::Under)].update(input.pinUnder, nowMs);
 
   const Mode mode = settings_.mode();
   const uint8_t steps = config_.layout.steps;
-  if (mode == Mode::On || mode == Mode::Off) {
+  if (christmasNow_ || mode == Mode::On || mode == Mode::Off) {
+    // Lit all the time, or never: no walk to follow, nobody to light the way for.
     walk_.reset();
-    for (uint8_t i = 0; i < steps; ++i) lit_[i] = mode == Mode::On;
-    fadeOutMs_ = config_.fadeOutMs;
-  } else {
-    walk_.update(nowMs,
-                 {sensors_[0].active(), sensors_[0].triggered()},
-                 {sensors_[1].active(), sensors_[1].triggered()},
-                 armed_ || testing);
-    for (uint8_t i = 0; i < steps; ++i) lit_[i] = walk_.lit()[i];
-    fadeOutMs_ = walk_.timedOut() ? config_.timeoutFadeMs : config_.fadeOutMs;
-    for (uint8_t i = 0; i < walk_.newEventCount(); ++i) record(walk_.newEvent(i));
+    underActive_ = false;
+    for (uint8_t i = 0; i < steps; ++i) {
+      lit_[i] = christmasNow_ || mode == Mode::On;
+      if (lit_[i]) slowFade_[i] = false;
+      fadeOut_[i] = slowFade_[i] ? config_.timeoutFadeMs : config_.fadeOutMs;
+    }
+    if (christmasNow_) advanceChristmas(nowMs);
+    return;
   }
+
+  const MotionSensor& first = sensors_[uint8_t(SensorId::First)];
+  const MotionSensor& last = sensors_[uint8_t(SensorId::Last)];
+  walk_.update(nowMs, {first.active(), first.triggered()}, {last.active(), last.triggered()}, armed_ || testing);
+  for (uint8_t i = 0; i < walk_.newEventCount(); ++i) record(walk_.newEvent(i));
+  updateUnderStairs(nowMs, input.testUnder);
+
+  for (uint8_t i = 0; i < steps; ++i) {
+    const bool byWalk = walk_.lit()[i];
+    const bool byUnder = underActive_ && underStep(i);
+    // A walk switches its steps off one by one behind the walker. Steps that were lit only
+    // for somebody under the stairs (or by the Christmas hours) fade out slowly together.
+    if (byWalk) {
+      slowFade_[i] = false;
+    } else if (byUnder) {
+      slowFade_[i] = true;
+    }
+    lit_[i] = byWalk || byUnder;
+    fadeOut_[i] = walk_.timedOut() || slowFade_[i] ? config_.timeoutFadeMs : config_.fadeOutMs;
+  }
+}
+
+// The sensor under the stairs lights the steps above it, the top ones, for as long as it
+// sees movement and a while after. Walks over the stairs are not affected: a step that
+// either of them wants lit is lit.
+void Engine::updateUnderStairs(uint32_t nowMs, bool testing) {
+  if (settings_.get(Setting::UnderSensor) == 0) {
+    underActive_ = false;
+    return;
+  }
+  const MotionSensor& sensor = sensors_[uint8_t(SensorId::Under)];
+  if (sensor.triggered()) {
+    if (armed_ || testing) {
+      if (!underActive_) record({WalkEventType::UnderLit, config_.top, 0});
+      underActive_ = true;
+      underLastMs_ = nowMs;
+    } else {
+      record({WalkEventType::Ignored, config_.top, 0});
+    }
+  }
+  if (!underActive_) return;
+  if (sensor.active()) underLastMs_ = nowMs;
+  if (nowMs - underLastMs_ >= uint32_t(settings_.get(Setting::UnderTimeoutS)) * 1000u) {
+    underActive_ = false;
+    record({WalkEventType::UnderDark, config_.top, 0});
+  }
+}
+
+bool Engine::underStep(uint8_t step) const {
+  const int32_t steps = config_.layout.steps;
+  int32_t count = settings_.get(Setting::UnderSteps);
+  if (count > steps) count = steps;
+  return config_.top == End::Last ? int32_t(step) >= steps - count : int32_t(step) < count;
 }
 
 // Add a decision to the list for the web page.
@@ -101,7 +162,7 @@ void Engine::record(const WalkEvent& event) {
   ++eventsLogged_;
 }
 
-// Decide whether movement may light the stairs right now.
+// Decide whether movement may light the stairs right now, and whether it is Christmas time.
 void Engine::updateNight(const EngineInput& input) {
   clockSet_ = input.clockSet;
   if (!clockSet_) {
@@ -115,7 +176,24 @@ void Engine::updateNight(const EngineInput& input) {
                     settings_.get(Setting::SunriseShiftMin) * 60);
     sunKnown_ = true;
   }
+  decideArming(input);
 
+  // Christmas hours are local time, every day. They need the clock, and Off means off.
+  localMinute_ = clockSet_ && input.localMinute >= 0 ? input.localMinute : -1;
+  const bool christmas = settings_.get(Setting::Christmas) != 0 && settings_.mode() != Mode::Off &&
+                         localMinute_ >= 0 &&
+                         withinHours(localMinute_, settings_.get(Setting::ChristmasStart),
+                                     settings_.get(Setting::ChristmasEnd));
+  if (christmas && !christmasNow_) beginChristmas(input.nowMs);
+  if (!christmas && christmasNow_) endChristmas(input.nowMs);
+  christmasNow_ = christmas;
+  if (christmasNow_) {
+    armed_ = false;
+    reason_ = ArmReason::Christmas;
+  }
+}
+
+void Engine::decideArming(const EngineInput& input) {
   switch (settings_.mode()) {
     case Mode::Motion:
       armed_ = true;
@@ -144,6 +222,44 @@ void Engine::updateNight(const EngineInput& input) {
     armed_ = true;
     reason_ = ArmReason::NoClock;
   }
+}
+
+void Engine::beginChristmas(uint32_t nowMs) {
+  // Whatever is lit right now blends into the first look; from dark the steps simply
+  // fade in with it.
+  christmasFrom_ = christmasShown_ ? christmasLook_ : effect_;
+  fromBrightness_ = christmasShown_ ? christmasBrightness() : float(settings_.get(Setting::Brightness)) / 100.0f * share_;
+  christmasBlending_ = !renderer_.dark();
+  christmasShown_ = true;
+  christmasLook_ = nextChristmasLook(christmasLook_);
+  christmasLookMs_ = nowMs;
+  christmasShareDue_ = true;
+  walk_.reset();
+  underActive_ = false;
+  record({WalkEventType::ChristmasBegan, End::First, 0});
+}
+
+void Engine::endChristmas(uint32_t nowMs) {
+  record({WalkEventType::ChristmasEnded, End::First, 0});
+  // The steps go dark slowly, all together. At night they first stay lit until nobody has
+  // moved for a while: there may be somebody on the stairs at the very minute.
+  for (bool& slow : slowFade_) slow = true;
+  if (armed_) walk_.holdUntilQuiet(nowMs);
+}
+
+void Engine::advanceChristmas(uint32_t nowMs) {
+  const uint32_t everyMs = uint32_t(settings_.get(Setting::ChristmasEveryS)) * 1000u;
+  if (nowMs - christmasLookMs_ < everyMs) return;
+  christmasFrom_ = christmasLook_;
+  fromBrightness_ = christmasBrightness();
+  christmasLook_ = nextChristmasLook(christmasLook_);
+  christmasLookMs_ = nowMs;
+  christmasBlending_ = true;
+  christmasShareDue_ = true;
+}
+
+float Engine::christmasBrightness() const {
+  return float(settings_.get(Setting::ChristmasBright)) / 100.0f * christmasShare_;
 }
 
 // Choose effect, direction and pattern for a lit period that starts from darkness.
@@ -176,9 +292,10 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
 
   const bool wasDark = renderer_.dark();
   chooseLook(nowMs);
-  renderer_.advance(lit_, elapsed, config_.fadeInMs, fadeOutMs_);
+  renderer_.advanceEach(lit_, elapsed, config_.fadeInMs, fadeOut_);
 
   const bool dark = renderer_.dark();
+  if (dark && !christmasNow_) christmasShown_ = false;  // the Christmas picture has faded out
   const bool refreshDue = !drawnOnce_ || nowMs - lastSentMs_ >= kDarkRefreshEveryMs;
   drawnOnce_ = true;
   if (dark && stripIsDark_ && !refreshDue) return false;
@@ -190,18 +307,41 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
   frame.warmth = float(settings_.get(Setting::Warmth)) / 100.0f;
   frame.seed = seed_;
 
-  const float brightness = float(settings_.get(Setting::Brightness)) / 100.0f;
-  if (shareDue_ || (wasDark && !dark)) {
-    // Once per lit period, and when a setting changes: how bright can the whole
-    // staircase be? Decided up front so the brightness does not move during a walk.
-    share_ = sustainableShare(config_.layout, effect_, frame, brightness, config_.power);
-    shareDue_ = false;
+  if (christmasShown_) {
+    drawChristmas(nowMs, frame, rgb);
+  } else {
+    const float brightness = float(settings_.get(Setting::Brightness)) / 100.0f;
+    if (shareDue_ || (wasDark && !dark)) {
+      // Once per lit period, and when a setting changes: how bright can the whole
+      // staircase be? Decided up front so the brightness does not move during a walk.
+      share_ = sustainableShare(config_.layout, effect_, frame, brightness, config_.power);
+      shareDue_ = false;
+    }
+    renderer_.render(effect_, frame, brightness * share_, rgb);
   }
-  renderer_.render(effect_, frame, brightness * share_, rgb);
   power_ = limitPower(rgb, config_.layout.leds, config_.power);
   lastSentMs_ = nowMs;
   stripIsDark_ = dark;
   return true;
+}
+
+void Engine::drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb) {
+  if (christmasShareDue_) {
+    // For each look as it comes: as bright as the setting asks, or as the supply allows.
+    christmasShare_ = sustainableShare(config_.layout, christmasLook_, frame,
+                                       float(settings_.get(Setting::ChristmasBright)) / 100.0f, config_.power);
+    christmasShareDue_ = false;
+  }
+  float blend = 1.0f;
+  if (christmasBlending_) {
+    blend = config_.christmasBlendMs > 0 ? float(nowMs - christmasLookMs_) / float(config_.christmasBlendMs) : 1.0f;
+    if (blend >= 1.0f) {
+      blend = 1.0f;
+      christmasBlending_ = false;
+    }
+  }
+  renderer_.render({christmasFrom_, fromBrightness_}, {christmasLook_, christmasBrightness()}, smoothstep(blend),
+                   frame, rgb);
 }
 
 EngineState Engine::state(uint32_t nowMs) const {
@@ -215,11 +355,17 @@ EngineState Engine::state(uint32_t nowMs) const {
     if (lit_[i]) state.litMask |= 1u << i;
   }
   state.glowing = !renderer_.dark();
-  state.effect = effect_;
   state.currentMa = power_.estimatedMa;
-  state.powerLimited = power_.limited || share_ < 1.0f;
-  state.brightnessShown = float(settings_.get(Setting::Brightness)) / 100.0f * share_;
-  for (uint8_t i = 0; i < 2; ++i) {
+  if (christmasShown_) {
+    state.effect = christmasLook_;
+    state.powerLimited = power_.limited || christmasShare_ < 1.0f;
+    state.brightnessShown = christmasBrightness();
+  } else {
+    state.effect = effect_;
+    state.powerLimited = power_.limited || share_ < 1.0f;
+    state.brightnessShown = float(settings_.get(Setting::Brightness)) / 100.0f * share_;
+  }
+  for (uint8_t i = 0; i < kSensorCount; ++i) {
     SensorState& out = state.sensor[i];
     out.active = sensors_[i].active();
     out.raw = sensors_[i].raw();
@@ -229,6 +375,10 @@ EngineState Engine::state(uint32_t nowMs) const {
         out.triggers > 0 ? int32_t((nowMs - sensors_[i].lastTriggerMs()) / 1000u) : -1;
     out.lastPulseMs = sensors_[i].lastPulseMs();
   }
+  state.underEnabled = settings_.get(Setting::UnderSensor) != 0;
+  state.underLit = underActive_;
+  state.christmas = christmasNow_;
+  state.localMinute = localMinute_;
   state.armed = armed_;
   state.reason = reason_;
   state.clockSet = clockSet_;

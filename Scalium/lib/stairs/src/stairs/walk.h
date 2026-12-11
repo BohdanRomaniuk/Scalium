@@ -43,6 +43,11 @@ enum class WalkEventType : uint8_t {
   Noted,         // a sensor fired during a walk without changing anything
   GoingDark,     // the switch-off began, at the end where the walk had started
   TimedOut,      // nobody arrived in time: all steps fade out together
+  // Decided by the engine rather than the walk logic, listed with the rest:
+  UnderLit,        // the sensor under the stairs fired: the steps above it light up
+  UnderDark,       // no movement under the stairs for a while: those steps go dark
+  ChristmasBegan,  // Christmas hours began: every step lit, movement does not matter
+  ChristmasEnded,  // Christmas hours are over
 };
 
 struct WalkEvent {
@@ -84,6 +89,12 @@ class WalkController {
 
   // Everything off at once and back to Idle.
   void reset();
+
+  // Every step on at once, then wait until both sensors have been quiet for
+  // idleTimeoutMs, as after two people from both ends. For stairs that were lit for
+  // another reason (Christmas hours) when that reason ends: whoever is on them is not
+  // left in the dark.
+  void holdUntilQuiet(uint32_t nowMs);
 
   // One flag per step: should it be lit right now?
   const bool* lit() const { return lit_; }

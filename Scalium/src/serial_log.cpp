@@ -20,7 +20,7 @@ using stairs::SensorState;
 using stairs::WalkEventType;
 
 bool started = false;
-SensorState previous[2];
+SensorState previous[stairs::kSensorCount];
 ArmReason previousReason = ArmReason::WaitingForClock;
 bool previousGlowing = false;
 stairs::EffectId previousEffect = stairs::EffectId::WarmWhite;
@@ -45,8 +45,12 @@ void line(uint64_t atMs, const char* format, ...) {
 
 const char* endName(End end) { return end == End::First ? "first" : "last"; }
 
-// "sensor at the first step (GPIO 19)": the end of the stairs, and the pin it is read from.
+// "sensor at the first step (GPIO 19)": where the sensor is, and the pin it is read from.
 void sensorName(char* out, size_t size, uint8_t index, bool swapped) {
+  if (index == uint8_t(stairs::SensorId::Under)) {
+    snprintf(out, size, "sensor under the stairs (GPIO %u)", unsigned(config::kPinSensorUnder));
+    return;
+  }
   const bool firstPin = (index == 0) != swapped;
   snprintf(out, size, "sensor at the %s step (GPIO %u)", index == 0 ? "first" : "last",
            unsigned(firstPin ? config::kPinSensorFirst : config::kPinSensorLast));
@@ -68,6 +72,8 @@ const char* reasonText(ArmReason reason) {
       return "all steps on (React setting)";
     case ArmReason::SwitchedOff:
       return "switched off (React setting)";
+    case ArmReason::Christmas:
+      return "Christmas hours: every step lit with the Christmas looks, movement does not matter";
   }
   return "";
 }
@@ -127,6 +133,18 @@ void reportEvent(const EventRecord& event) {
     case WalkEventType::TimedOut:
       line(event.atMs, "  -> no movement for a while: fading out");
       break;
+    case WalkEventType::UnderLit:
+      line(event.atMs, "  -> somebody under the stairs: the top steps light up");
+      break;
+    case WalkEventType::UnderDark:
+      line(event.atMs, "  -> quiet under the stairs: the top steps go dark");
+      break;
+    case WalkEventType::ChristmasBegan:
+      line(event.atMs, "  -> Christmas hours begin");
+      break;
+    case WalkEventType::ChristmasEnded:
+      line(event.atMs, "  -> Christmas hours are over");
+      break;
   }
 }
 
@@ -138,8 +156,9 @@ void report(const EngineState& state, bool swapped) {
     previousReason = state.reason;
   }
 
-  for (uint8_t i = 0; i < 2; ++i) {
-    reportSensor(state, i, swapped);
+  for (uint8_t i = 0; i < stairs::kSensorCount; ++i) {
+    // The sensor under the stairs is only reported while it is switched on.
+    if (i != uint8_t(stairs::SensorId::Under) || state.underEnabled) reportSensor(state, i, swapped);
     previous[i] = state.sensor[i];
   }
 
@@ -156,7 +175,8 @@ void report(const EngineState& state, bool swapped) {
     lastEventAtMs = state.events[0].atMs;
   }
 
-  // The look is chosen as the first step lights up, so this line follows "lights on".
+  // The look is chosen as the first step lights up, so this line follows "lights on". In
+  // Christmas hours it comes each time the next look begins.
   if (started && state.effect != previousEffect) {
     line(state.uptimeMs, "  -> look: %s", stairs::effectName(state.effect));
   }

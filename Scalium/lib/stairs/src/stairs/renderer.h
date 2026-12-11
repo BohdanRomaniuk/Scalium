@@ -31,6 +31,8 @@ class Renderer {
 
   // Move every step's level towards its target. A fade time of 0 switches at once.
   void advance(const bool* lit, uint32_t elapsedMs, uint16_t fadeInMs, uint16_t fadeOutMs);
+  // The same with a fade-out time of its own for every step.
+  void advanceEach(const bool* lit, uint32_t elapsedMs, uint16_t fadeInMs, const uint16_t* fadeOutMs);
 
   // True when every step has reached level 0.
   bool dark() const;
@@ -41,6 +43,14 @@ class Renderer {
   // Write the picture into `rgb`: 3 bytes (red, green, blue) for each of layout().leds LEDs.
   // `brightness` is 0..1.
   void render(EffectId effect, const FrameInfo& frame, float brightness, uint8_t* rgb) const;
+
+  // One look blending into another: `blend` 0 shows only `from`, 1 only `to`. Each look
+  // has its own brightness (0..1).
+  struct Look {
+    EffectId effect;
+    float brightness;
+  };
+  void render(Look from, Look to, float blend, const FrameInfo& frame, uint8_t* rgb) const;
 
  private:
   Layout layout_;

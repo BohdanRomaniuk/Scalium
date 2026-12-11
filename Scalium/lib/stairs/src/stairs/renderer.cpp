@@ -39,12 +39,18 @@ Layout Layout::uniform(uint8_t steps, uint16_t ledsPerStep) {
 Renderer::Renderer(const Layout& layout) : layout_(layout) {}
 
 void Renderer::advance(const bool* lit, uint32_t elapsedMs, uint16_t fadeInMs, uint16_t fadeOutMs) {
+  uint16_t fadeOut[kMaxSteps];
+  for (uint16_t& ms : fadeOut) ms = fadeOutMs;
+  advanceEach(lit, elapsedMs, fadeInMs, fadeOut);
+}
+
+void Renderer::advanceEach(const bool* lit, uint32_t elapsedMs, uint16_t fadeInMs, const uint16_t* fadeOutMs) {
   for (uint8_t i = 0; i < layout_.steps; ++i) {
     float level = level_[i];
     if (lit[i]) {
       level = fadeInMs == 0 ? 1.0f : level + float(elapsedMs) / float(fadeInMs);
     } else {
-      level = fadeOutMs == 0 ? 0.0f : level - float(elapsedMs) / float(fadeOutMs);
+      level = fadeOutMs[i] == 0 ? 0.0f : level - float(elapsedMs) / float(fadeOutMs[i]);
     }
     level_[i] = clamp01(level);
   }
@@ -58,13 +64,19 @@ bool Renderer::dark() const {
 }
 
 void Renderer::render(EffectId effect, const FrameInfo& frame, float brightness, uint8_t* rgb) const {
-  brightness = clamp01(brightness);
+  render({effect, brightness}, {effect, brightness}, 0.0f, frame, rgb);
+}
+
+void Renderer::render(Look from, Look to, float blend, const FrameInfo& frame, uint8_t* rgb) const {
+  blend = clamp01(blend);
+  from.brightness = blend < 1.0f ? clamp01(from.brightness) : 0.0f;
+  to.brightness = blend > 0.0f ? clamp01(to.brightness) : 0.0f;
   for (uint8_t step = 0; step < layout_.steps; ++step) {
     const uint16_t count = layout_.count[step];
     const uint16_t first = layout_.first[step];
     uint8_t* out = rgb + size_t(first) * 3;
     const float level = level_[step];
-    if (level <= 0.0f || brightness <= 0.0f) {
+    if (level <= 0.0f || (from.brightness <= 0.0f && to.brightness <= 0.0f)) {
       std::memset(out, 0, size_t(count) * 3);
       continue;
     }
@@ -78,13 +90,22 @@ void Renderer::render(EffectId effect, const FrameInfo& frame, float brightness,
       // Squaring makes the fade look even to the eye, which is far more sensitive to
       // changes at the dark end than at the bright end.
       float gain = smoothstep(local);
-      gain = gain * gain * brightness;
+      gain = gain * gain;
       if (gain <= 0.0f) {
         out[0] = out[1] = out[2] = 0;
         continue;
       }
 
-      const Color color = scale(effectColor(effect, frame, step, across), gain);
+      Color color;
+      if (blend <= 0.0f) {
+        color = scale(effectColor(from.effect, frame, step, across), gain * from.brightness);
+      } else if (blend >= 1.0f) {
+        color = scale(effectColor(to.effect, frame, step, across), gain * to.brightness);
+      } else {
+        color = scale(mix(scale(effectColor(from.effect, frame, step, across), from.brightness),
+                          scale(effectColor(to.effect, frame, step, across), to.brightness), blend),
+                      gain);
+      }
       const float threshold = roundingThreshold(uint32_t(first) + i);
       out[0] = toByte(color.r, threshold);
       out[1] = toByte(color.g, threshold);

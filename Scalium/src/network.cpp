@@ -38,12 +38,13 @@ void connect() {
   WiFi.begin(wifiNameStored.c_str(), wifiPasswordStored.c_str());
 }
 
-// The clock runs on UTC. Sunrise and sunset are worked out in UTC and the web page shows
-// times in the time zone of the phone that views it, so the controller needs no time
-// zone rules. Asking again whenever Wi-Fi comes up gets the time within seconds instead
-// of at the next scheduled attempt.
+// The clock counts UTC. Sunrise and sunset are worked out in UTC, and the web page shows
+// times in the time zone of the phone that views it; the time zone rule in config.h only
+// serves the Christmas hours. (configTime() would replace it with plain UTC, hence
+// configTzTime().) Asking again whenever Wi-Fi comes up gets the time within seconds
+// instead of at the next scheduled attempt.
 void askForTheTime() {
-  configTime(0, 0, config::kNtpServer1, config::kNtpServer2, config::kNtpServer3);
+  configTzTime(config::kTimeZone, config::kNtpServer1, config::kNtpServer2, config::kNtpServer3);
 }
 
 // Open the controller's own Wi-Fi network. Every web address typed on a phone joined to

@@ -2,6 +2,7 @@
 
 #include <unity.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <vector>
@@ -16,8 +17,12 @@ constexpr uint8_t kSteps = 14;
 constexpr uint16_t kLedsPerStep = 36;
 constexpr uint16_t kLeds = kSteps * kLedsPerStep;
 
-const int64_t kNight = daysFromCivil(2026, 12, 8) * 86400 + 20 * 3600;  // 20:00 UTC in Lviv
-const int64_t kDay = daysFromCivil(2026, 12, 8) * 86400 + 10 * 3600;    // 10:00 UTC
+const int64_t kNight = daysFromCivil(2026, 12, 8) * 86400 + 20 * 3600;  // 20:00 UTC, 22:00 in Lviv
+const int64_t kDay = daysFromCivil(2026, 12, 8) * 86400 + 10 * 3600;    // 10:00 UTC, 12:00 in Lviv
+
+// Local time in Lviv in December, UTC+2, as minutes after midnight. (On the controller the
+// time zone rule in config.h works this out, summer time included.)
+int16_t lvivMinute(int64_t utc) { return int16_t(((utc / 60 + 120) % 1440 + 1440) % 1440); }
 
 // The wait after the far sensor on a new controller.
 const uint32_t kExitDelayMs = uint32_t(Settings().get(Setting::ExitDelayMs));
@@ -45,9 +50,11 @@ class Rig {
   void apply() { engine_.applySettings(settings); }
 
   void pulse(End end, uint32_t atMs, uint32_t lengthMs = 3000) {
-    pulses_.push_back({end, atMs, atMs + lengthMs});
+    pulses_.push_back({end == End::First ? SensorId::First : SensorId::Last, atMs, atMs + lengthMs});
   }
+  void pulseUnder(uint32_t atMs, uint32_t lengthMs) { pulses_.push_back({SensorId::Under, atMs, atMs + lengthMs}); }
   void test(End end) { (end == End::First ? testFirst_ : testLast_) = true; }
+  void testUnder() { testUnder_ = true; }
 
   void runUntil(uint32_t untilMs) {
     while (nowMs_ < untilMs) step();
@@ -61,11 +68,21 @@ class Rig {
   const std::vector<uint8_t>& rgb() const { return rgb_; }
   int picturesSent() const { return sent_; }
   float highestCurrentMa() const { return highestMa_; }
+  // The largest change of any LED's colour from one picture sent to the next.
+  int largestJump() const { return largestJump_; }
+  void startWatching() {
+    highestMa_ = 0.0f;
+    largestJump_ = 0;
+  }
 
-  // Average red level of a step in the picture last sent, 0..255.
+  // Average level of a step in the picture last sent, 0..255, counting the strongest of
+  // each LED's three colours (red, for the warm looks).
   float glow(uint8_t step) const {
     uint32_t sum = 0;
-    for (uint16_t i = 0; i < kLedsPerStep; ++i) sum += rgb_[(step * kLedsPerStep + i) * 3];
+    for (uint16_t i = 0; i < kLedsPerStep; ++i) {
+      const uint8_t* led = &rgb_[(step * kLedsPerStep + i) * 3];
+      sum += std::max(led[0], std::max(led[1], led[2]));
+    }
     return float(sum) / kLedsPerStep;
   }
   bool allDark() const {
@@ -82,7 +99,7 @@ class Rig {
 
  private:
   struct Pulse {
-    End end;
+    SensorId sensor;
     uint32_t fromMs, toMs;
   };
 
@@ -90,19 +107,29 @@ class Rig {
     EngineInput input;
     input.nowMs = nowMs_;
     for (const Pulse& p : pulses_) {
-      if (nowMs_ >= p.fromMs && nowMs_ < p.toMs) (p.end == End::First ? input.pinFirst : input.pinLast) = true;
+      if (nowMs_ < p.fromMs || nowMs_ >= p.toMs) continue;
+      if (p.sensor == SensorId::First) input.pinFirst = true;
+      if (p.sensor == SensorId::Last) input.pinLast = true;
+      if (p.sensor == SensorId::Under) input.pinUnder = true;
     }
     input.testFirst = testFirst_;
     input.testLast = testLast_;
-    testFirst_ = testLast_ = false;
+    input.testUnder = testUnder_;
+    testFirst_ = testLast_ = testUnder_ = false;
     input.clockSet = clockSet;
     input.utcNow = utcAtStart_ + nowMs_ / 1000;
+    input.localMinute = clockSet ? lvivMinute(input.utcNow) : -1;
     engine_.update(input);
 
     if (engine_.frameDue(nowMs_) && engine_.draw(nowMs_, nowMs_ / 1000.0, rgb_.data())) {
       ++sent_;
       const float ma = engine_.state(nowMs_).currentMa;
       highestMa_ = ma > highestMa_ ? ma : highestMa_;
+      for (size_t i = 0; i < rgb_.size(); ++i) {
+        const int jump = rgb_[i] > previous_[i] ? rgb_[i] - previous_[i] : previous_[i] - rgb_[i];
+        largestJump_ = jump > largestJump_ ? jump : largestJump_;
+      }
+      previous_ = rgb_;
     }
     ++nowMs_;
   }
@@ -111,10 +138,12 @@ class Rig {
   int64_t utcAtStart_;
   uint32_t nowMs_ = 0;
   std::vector<uint8_t> rgb_;
+  std::vector<uint8_t> previous_ = std::vector<uint8_t>(kLeds * 3, 0);
   std::vector<Pulse> pulses_;
-  bool testFirst_ = false, testLast_ = false;
+  bool testFirst_ = false, testLast_ = false, testUnder_ = false;
   int sent_ = 0;
   float highestMa_ = 0.0f;
+  int largestJump_ = 0;
 };
 
 // ---------------------------------------------------------------- night and day
@@ -418,6 +447,239 @@ void test_effect_rotation() {
   TEST_ASSERT_EQUAL(int(EffectId::Embers), int(rig.state().effect));
 }
 
+// ---------------------------------------------------------------- under the stairs
+
+Rig& withUnderSensor(Rig& rig) {
+  rig.settings.set(Setting::UnderSensor, 1);
+  rig.apply();
+  return rig;
+}
+
+// Somebody walks under the stairs: the four top steps light up, nothing else, and go dark
+// slowly, all together, 10 s after the sensor there last saw movement.
+void test_under_stairs_lights_the_top_steps() {
+  Rig rig(kNight);
+  withUnderSensor(rig);
+  rig.pulseUnder(1000, 2000);
+  rig.runUntil(1600);
+  for (uint8_t s = 0; s < kSteps; ++s) {
+    if (s >= kSteps - 4) {
+      TEST_ASSERT_TRUE(rig.glow(s) > 29.0f);  // the last steps are the top ones
+    } else {
+      TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(s));
+    }
+  }
+  TEST_ASSERT_TRUE(rig.state().underLit);
+  TEST_ASSERT_EQUAL_UINT32(0, rig.state().walks);  // not a walk
+
+  // The sensor is quiet from 3.15 s on.
+  rig.runUntil(13000);
+  TEST_ASSERT_TRUE(rig.glow(13) > 29.0f);
+  rig.runUntil(14000);
+  TEST_ASSERT_FALSE(rig.state().underLit);
+  TEST_ASSERT_TRUE(rig.glow(13) > 0.0f);  // fading out over 2.5 s, not 0.7 s
+  rig.runUntil(16000);
+  TEST_ASSERT_TRUE(rig.allDark());
+
+  const EngineState state = rig.state();
+  TEST_ASSERT_EQUAL(2, state.eventCount);
+  TEST_ASSERT_EQUAL(int(WalkEventType::UnderDark), int(state.events[0].type));
+  TEST_ASSERT_EQUAL(int(WalkEventType::UnderLit), int(state.events[1].type));
+  TEST_ASSERT_UINT64_WITHIN(1, 1040, state.events[1].atMs);
+  TEST_ASSERT_UINT64_WITHIN(2, 13150, state.events[0].atMs);
+}
+
+// A new controller has the third sensor switched off: whatever is on its pin is ignored.
+void test_under_stairs_sensor_is_off_until_switched_on() {
+  Rig rig(kNight);
+  rig.pulseUnder(1000, 2000);
+  rig.runUntil(5000);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_EQUAL(0, rig.state().eventCount);
+  TEST_ASSERT_FALSE(rig.state().underEnabled);
+}
+
+// It keeps the hours of the stairs: by day it rests, unless the test button is pressed.
+void test_under_stairs_rests_by_day() {
+  Rig rig(kDay);
+  withUnderSensor(rig);
+  rig.pulseUnder(1000, 2000);
+  rig.runUntil(5000);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_EQUAL(int(WalkEventType::Ignored), int(rig.state().events[0].type));
+  rig.testUnder();
+  rig.runUntil(6000);
+  TEST_ASSERT_EQUAL(4, rig.glowingSteps());
+
+  // "Day and night" makes it work by day as well.
+  Rig any(kDay);
+  any.settings.set(Setting::Mode, int32_t(Mode::Motion));
+  withUnderSensor(any);
+  any.pulseUnder(1000, 2000);
+  any.runUntil(2000);
+  TEST_ASSERT_EQUAL(4, any.glowingSteps());
+}
+
+// Somebody under the stairs while somebody else walks them: the walk goes dark behind the
+// walker as usual, except for the steps over the space below, which wait for it to be quiet.
+void test_under_stairs_and_a_walk_together() {
+  Rig rig(kNight);
+  rig.settings.set(Setting::UnderSteps, 6);
+  withUnderSensor(rig);
+  rig.pulseUnder(1000, 8000);
+  rig.pulse(End::First, 3000, 2000);
+  rig.pulse(End::Last, 7000, 2000);
+  rig.runUntil(4500);
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  rig.runUntil(17000);  // the walk has gone dark (from 10 s on), the space below has not
+  TEST_ASSERT_EQUAL(6, rig.glowingSteps());
+  for (uint8_t s = kSteps - 6; s < kSteps; ++s) TEST_ASSERT_TRUE(rig.glow(s) > 29.0f);
+  rig.runUntil(19150 + 2600);  // quiet below since 9.15 s
+  TEST_ASSERT_TRUE(rig.allDark());
+}
+
+// ---------------------------------------------------------------- Christmas
+
+Rig& withChristmas(Rig& rig, int32_t fromMinute, int32_t untilMinute) {
+  rig.settings.set(Setting::Christmas, 1);
+  rig.settings.set(Setting::ChristmasStart, fromMinute);
+  rig.settings.set(Setting::ChristmasEnd, untilMinute);
+  rig.apply();
+  return rig;
+}
+
+void test_christmas_hours() {
+  TEST_ASSERT_TRUE(withinHours(17 * 60, 16 * 60, 23 * 60));
+  TEST_ASSERT_FALSE(withinHours(15 * 60 + 59, 16 * 60, 23 * 60));
+  TEST_ASSERT_FALSE(withinHours(23 * 60, 16 * 60, 23 * 60));     // up to the end, not including it
+  TEST_ASSERT_TRUE(withinHours(23 * 60 + 30, 22 * 60, 2 * 60));  // over midnight
+  TEST_ASSERT_TRUE(withinHours(1 * 60, 22 * 60, 2 * 60));
+  TEST_ASSERT_FALSE(withinHours(3 * 60, 22 * 60, 2 * 60));
+  TEST_ASSERT_TRUE(withinHours(5 * 60, 8 * 60, 8 * 60));         // the same two times: all day
+}
+
+// Within the hours every step is lit and walking makes no difference.
+void test_christmas_lights_every_step_and_ignores_walkers() {
+  Rig rig(kNight);  // 22:00 in Lviv
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.pulse(End::First, 2000, 2000);
+  rig.pulse(End::Last, 6000, 2000);
+  rig.runUntil(1000);
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  TEST_ASSERT_TRUE(rig.state().christmas);
+  TEST_ASSERT_EQUAL(int(ArmReason::Christmas), int(rig.state().reason));
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(rig.state().effect));
+  rig.runUntil(15000);
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  TEST_ASSERT_EQUAL_UINT32(0, rig.state().walks);
+  TEST_ASSERT_EQUAL(1, rig.state().eventCount);
+  TEST_ASSERT_EQUAL(int(WalkEventType::ChristmasBegan), int(rig.state().events[0].type));
+
+  // Outside the hours (and with the hours set by day, at noon) the same stairs.
+  Rig before(kNight);
+  withChristmas(before, 22 * 60 + 30, 23 * 60);
+  before.runUntil(3000);
+  TEST_ASSERT_TRUE(before.allDark());
+  TEST_ASSERT_EQUAL(int(ArmReason::Night), int(before.state().reason));
+  Rig noon(kDay);
+  withChristmas(noon, 11 * 60, 13 * 60);
+  noon.runUntil(1000);
+  TEST_ASSERT_EQUAL(kSteps, noon.glowingSteps());
+}
+
+// The looks follow one another, each blending into the next without a jump.
+void test_christmas_looks_change_in_turn() {
+  Rig rig(kNight);
+  rig.settings.set(Setting::ChristmasEveryS, 5);
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.runUntil(1000);
+  rig.startWatching();  // after the fade-in
+  EffectId look = rig.state().effect;
+  for (uint8_t i = 1; i <= kChristmasLookCount; ++i) {
+    rig.runUntil(i * 5000 - 100);
+    TEST_ASSERT_EQUAL(int(look), int(rig.state().effect));
+    rig.runUntil(i * 5000 + 100);
+    look = nextChristmasLook(look);
+    TEST_ASSERT_EQUAL_MESSAGE(int(look), int(rig.state().effect), effectName(look));
+  }
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));  // all twelve, and round again
+  TEST_ASSERT_TRUE(rig.largestJump() <= 3);
+}
+
+// At the end of the hours somebody may be on the stairs. At night the steps stay lit until
+// nobody has moved for 10 s, showing the last look, and then fade out together.
+void test_christmas_ends_without_leaving_anyone_in_the_dark() {
+  Rig rig(daysFromCivil(2026, 12, 8) * 86400 + 20 * 3600 + 59 * 60 + 50);  // 22:59:50 in Lviv
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.pulse(End::First, 12000, 2000);
+  rig.runUntil(9900);
+  TEST_ASSERT_TRUE(rig.state().christmas);
+  rig.runUntil(11000);
+  TEST_ASSERT_FALSE(rig.state().christmas);
+  TEST_ASSERT_EQUAL(int(ArmReason::Night), int(rig.state().reason));
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  TEST_ASSERT_TRUE(isChristmasLook(rig.state().effect));
+  rig.runUntil(24000);  // movement until 14.15 s
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  rig.runUntil(24150 + 2600);
+  TEST_ASSERT_TRUE(rig.allDark());
+
+  const EngineState state = rig.state();
+  TEST_ASSERT_EQUAL(int(WalkEventType::TimedOut), int(state.events[0].type));
+  TEST_ASSERT_EQUAL(int(WalkEventType::Noted), int(state.events[1].type));
+  TEST_ASSERT_EQUAL(int(WalkEventType::ChristmasEnded), int(state.events[2].type));
+  TEST_ASSERT_UINT64_WITHIN(1, 10000, state.events[2].atMs);
+
+  // The next walk has a warm look again.
+  rig.pulse(End::First, 30000, 2000);
+  rig.runUntil(31000);
+  TEST_ASSERT_FALSE(isChristmasLook(rig.state().effect));
+}
+
+// Without the time nobody knows whether it is Christmas time; and Off means off.
+void test_christmas_needs_the_clock_and_off_means_off() {
+  Rig rig(kNight);
+  rig.clockSet = false;
+  withChristmas(rig, 0, 0);  // all day
+  rig.runUntil(25000);
+  TEST_ASSERT_FALSE(rig.state().christmas);
+  TEST_ASSERT_TRUE(rig.allDark());
+
+  Rig off(kNight);
+  off.settings.set(Setting::Mode, int32_t(Mode::Off));
+  withChristmas(off, 21 * 60, 23 * 60);
+  off.runUntil(3000);
+  TEST_ASSERT_TRUE(off.allDark());
+  TEST_ASSERT_EQUAL(int(ArmReason::SwitchedOff), int(off.state().reason));
+}
+
+// The Christmas looks have their own brightness, and stay within the supply at any.
+void test_christmas_brightness_and_power() {
+  Rig rig(kNight);
+  rig.settings.set(Setting::ChristmasBright, 10);
+  withChristmas(rig, 0, 0);
+  rig.runUntil(1000);
+  TEST_ASSERT_EQUAL_FLOAT(0.10f, rig.state().brightnessShown);
+  TEST_ASSERT_FALSE(rig.state().powerLimited);
+
+  printf("\n  Christmas looks at full brightness, 3000 mA supply:\n");
+  rig.settings.set(Setting::ChristmasBright, 100);
+  rig.settings.set(Setting::ChristmasEveryS, 5);
+  rig.apply();
+  rig.runUntil(5000);  // the next look begins: from here on one every 5 s
+  for (uint8_t i = 0; i < kChristmasLookCount; ++i) {
+    const uint32_t start = rig.now();
+    rig.runUntil(start + 3100);  // past the blend
+    rig.startWatching();
+    const EffectId look = rig.state().effect;
+    rig.runUntil(start + 4900);
+    printf("  %-13s shown at %4.1f %%, highest draw %4.0f mA\n", effectName(look),
+           rig.state().brightnessShown * 100.0f, rig.highestCurrentMa());
+    TEST_ASSERT_TRUE_MESSAGE(rig.highestCurrentMa() <= 3000.0f, effectName(look));
+    rig.runUntil(start + 5000);
+  }
+}
+
 // ---------------------------------------------------------------- the picture stream
 
 void test_pictures_are_only_sent_when_needed() {
@@ -439,7 +701,7 @@ void test_pictures_are_only_sent_when_needed() {
 
 void test_power_stays_within_the_supply_for_every_effect() {
   printf("\n  full brightness asked for, 3000 mA supply:\n");
-  for (uint8_t e = 0; e < kEffectCount; ++e) {
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) {
     Rig rig;
     rig.settings.set(Setting::Effect, e);
     rig.settings.set(Setting::Brightness, 100);
@@ -466,7 +728,7 @@ void test_power_stays_within_the_supply_for_every_effect() {
 // come on bright and then dim as the others join them: the brightness is settled before
 // the first step lights.
 void test_brightness_is_steady_during_a_walk() {
-  for (uint8_t e = 0; e < kEffectCount; ++e) {
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) {
     Rig rig;
     rig.settings.set(Setting::Effect, e);
     rig.settings.set(Setting::Brightness, 100);
@@ -590,6 +852,16 @@ int main() {
   RUN_TEST(test_modes);
   RUN_TEST(test_swapped_sensors);
   RUN_TEST(test_effect_rotation);
+  RUN_TEST(test_under_stairs_lights_the_top_steps);
+  RUN_TEST(test_under_stairs_sensor_is_off_until_switched_on);
+  RUN_TEST(test_under_stairs_rests_by_day);
+  RUN_TEST(test_under_stairs_and_a_walk_together);
+  RUN_TEST(test_christmas_hours);
+  RUN_TEST(test_christmas_lights_every_step_and_ignores_walkers);
+  RUN_TEST(test_christmas_looks_change_in_turn);
+  RUN_TEST(test_christmas_ends_without_leaving_anyone_in_the_dark);
+  RUN_TEST(test_christmas_needs_the_clock_and_off_means_off);
+  RUN_TEST(test_christmas_brightness_and_power);
   RUN_TEST(test_pictures_are_only_sent_when_needed);
   RUN_TEST(test_power_stays_within_the_supply_for_every_effect);
   RUN_TEST(test_brightness_is_steady_during_a_walk);

@@ -8,11 +8,11 @@ namespace stairs {
 
 namespace {
 
-// The highest value of the "effect" setting in settings.h must name the last effect.
+// The highest value of the "effect" setting in settings.h must name the last warm look.
 #define X(name, key, lowest, highest, initial) constexpr int32_t kHighest##name = highest;
 STAIRS_SETTINGS(X)
 #undef X
-static_assert(kHighestEffect == kEffectCount - 1, "update the range of Setting::Effect in settings.h");
+static_assert(kHighestEffect == kWarmLookCount - 1, "update the range of Setting::Effect in settings.h");
 
 const SettingInfo kInfo[kSettingCount] = {
 #define X(name, key, lowest, highest, initial) {key, lowest, highest, initial},

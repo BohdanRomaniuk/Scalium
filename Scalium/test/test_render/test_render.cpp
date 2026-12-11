@@ -30,10 +30,12 @@ FrameInfo frameAt(float t, int8_t direction = 1, uint32_t seed = 7) {
   return frame;
 }
 
+// Calls check(look, frame, step, colour) for every LED of the looks from `firstLook` up to
+// (not including) `endLook`, at a few moments and in both directions.
 template <typename Check>
-void forEveryEffectAndLed(Check check) {
+void forEveryLed(uint8_t firstLook, uint8_t endLook, Check check) {
   const float times[] = {0.0f, 0.37f, 5.2f, 61.9f, 900.4f, 4095.5f};
-  for (uint8_t e = 0; e < kEffectCount; ++e) {
+  for (uint8_t e = firstLook; e < endLook; ++e) {
     for (float t : times) {
       for (int8_t direction = -1; direction <= 1; direction += 2) {
         const FrameInfo frame = frameAt(t, direction, 1234u + e);
@@ -57,8 +59,8 @@ void test_every_effect_has_a_name() {
 }
 
 // "Warm" has a checkable meaning: never more green than red, never more blue than green.
-void test_every_effect_is_warm_and_in_range() {
-  forEveryEffectAndLed([](EffectId id, const FrameInfo&, uint8_t, Color c) {
+void test_every_warm_look_is_warm_and_in_range() {
+  forEveryLed(0, kWarmLookCount, [](EffectId id, const FrameInfo&, uint8_t, Color c) {
     const char* name = effectName(id);
     TEST_ASSERT_TRUE_MESSAGE(c.r >= 0.0f && c.r <= 255.0f, name);
     TEST_ASSERT_TRUE_MESSAGE(c.g >= 0.0f && c.g <= c.r, name);
@@ -66,9 +68,21 @@ void test_every_effect_is_warm_and_in_range() {
   });
 }
 
+// The Christmas looks may have any colour, but no LED may be close to dark: people walk
+// the stairs during the Christmas hours too.
+void test_christmas_looks_are_in_range_and_never_dark() {
+  forEveryLed(kWarmLookCount, kEffectCount, [](EffectId id, const FrameInfo&, uint8_t, Color c) {
+    const char* name = effectName(id);
+    TEST_ASSERT_TRUE_MESSAGE(c.r >= 0.0f && c.r <= 255.0f, name);
+    TEST_ASSERT_TRUE_MESSAGE(c.g >= 0.0f && c.g <= 255.0f, name);
+    TEST_ASSERT_TRUE_MESSAGE(c.b >= 0.0f && c.b <= 255.0f, name);
+    TEST_ASSERT_TRUE_MESSAGE(std::fmax(c.r, std::fmax(c.g, c.b)) >= 48.0f, name);
+  });
+}
+
 // "Calm": no LED may ever be close to dark while its step is lit, and none may jump.
 void test_every_effect_is_calm() {
-  forEveryEffectAndLed([](EffectId id, const FrameInfo&, uint8_t, Color c) {
+  forEveryLed(0, kWarmLookCount, [](EffectId id, const FrameInfo&, uint8_t, Color c) {
     TEST_ASSERT_TRUE_MESSAGE(c.r >= 100.0f, effectName(id));
   });
 
@@ -131,25 +145,45 @@ void test_warmth_moves_warm_white_towards_amber() {
   TEST_ASSERT_TRUE(deep.b < light.b);
 }
 
-// With the look changing from walk to walk: never the same twice in a row, every look
-// comes round, and the warm white and yellow ones are shown nearly twice as often.
+// With the look changing from walk to walk: never the same twice in a row, every warm look
+// comes round (and never a Christmas one), and the warm white and yellow ones are shown
+// nearly twice as often.
 void test_looks_change_from_walk_to_walk() {
-  int shown[kEffectCount] = {};
+  int shown[kWarmLookCount] = {};
   EffectId look = EffectId::WarmWhite;
   for (uint32_t walk = 0; walk < 12000; ++walk) {
     const EffectId next = nextLook(look, walk * 7919u + 13u);
     TEST_ASSERT_TRUE(next != look);
-    TEST_ASSERT_TRUE(uint8_t(next) < kEffectCount);
+    TEST_ASSERT_TRUE(uint8_t(next) < kWarmLookCount);
     ++shown[uint8_t(next)];
     look = next;
   }
-  for (uint8_t e = 0; e < kEffectCount; ++e) TEST_ASSERT_TRUE_MESSAGE(shown[e] > 0, effectName(EffectId(e)));
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) TEST_ASSERT_TRUE_MESSAGE(shown[e] > 0, effectName(EffectId(e)));
   const int light = shown[uint8_t(EffectId::WarmWhite)] + shown[uint8_t(EffectId::GoldenTide)] +
                     shown[uint8_t(EffectId::Honey)] + shown[uint8_t(EffectId::WarmMist)];
   const int red = shown[uint8_t(EffectId::Candlelight)] + shown[uint8_t(EffectId::Embers)] +
                   shown[uint8_t(EffectId::Sunset)] + shown[uint8_t(EffectId::Lava)];
   // Weights 2 and 1, and never the same look twice in a row: 20 to 11 per look.
   TEST_ASSERT_FLOAT_WITHIN(0.15f, 80.0f / 44.0f, float(light) / float(red));
+
+  // A walk after the Christmas hours, when the last look shown was a Christmas one.
+  TEST_ASSERT_TRUE(uint8_t(nextLook(EffectId::Frost, 99)) < kWarmLookCount);
+}
+
+// Christmas mode shows its looks in turn, every one of them, and none of the warm ones.
+void test_christmas_looks_come_in_turn() {
+  TEST_ASSERT_EQUAL(12, kChristmasLookCount);
+  EffectId look = nextChristmasLook(EffectId::Lava);  // coming from a warm look: the first one
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));
+  for (uint8_t i = 1; i < kChristmasLookCount; ++i) {
+    const EffectId next = nextChristmasLook(look);
+    TEST_ASSERT_EQUAL(int(look) + 1, int(next));
+    TEST_ASSERT_TRUE(isChristmasLook(next));
+    look = next;
+  }
+  TEST_ASSERT_EQUAL(int(kEffectCount) - 1, int(look));
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(nextChristmasLook(look)));  // and round again
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) TEST_ASSERT_FALSE(isChristmasLook(EffectId(e)));
 }
 
 // The wave of Golden Tide must travel with the walker.
@@ -262,6 +296,48 @@ void test_brightness_scales_the_picture() {
   for (uint8_t value : rgb) TEST_ASSERT_EQUAL(0, value);
 }
 
+// One look blending into another: at the start only the first, half way the average of
+// the two (each at its own brightness), at the end only the second.
+void test_one_look_blends_into_another() {
+  Renderer renderer(Layout::uniform(kSteps, kLedsPerStep));
+  std::vector<uint8_t> rgb(kLeds * 3);
+  bool lit[kMaxSteps];
+  for (bool& step : lit) step = true;
+  renderer.advance(lit, 1000, 0, 0);
+  const FrameInfo frame = frameAt(30.0f);
+  const Renderer::Look from{EffectId::WarmWhite, 0.4f}, to{EffectId::Emerald, 0.8f};
+
+  const uint8_t step = 5, led = 7;
+  const float across = 2.0f * led / float(kLedsPerStep - 1) - 1.0f;
+  const Color a = scale(effectColor(from.effect, frame, step, across), from.brightness);
+  const Color b = scale(effectColor(to.effect, frame, step, across), to.brightness);
+  const uint8_t* out = rgb.data() + (step * kLedsPerStep + led) * 3;
+
+  renderer.render(from, to, 0.0f, frame, rgb.data());
+  TEST_ASSERT_INT_WITHIN(1, int(a.g), out[1]);
+  renderer.render(from, to, 0.5f, frame, rgb.data());
+  TEST_ASSERT_INT_WITHIN(1, int((a.r + b.r) / 2), out[0]);
+  TEST_ASSERT_INT_WITHIN(1, int((a.g + b.g) / 2), out[1]);
+  TEST_ASSERT_INT_WITHIN(1, int((a.b + b.b) / 2), out[2]);
+  renderer.render(from, to, 1.0f, frame, rgb.data());
+  TEST_ASSERT_INT_WITHIN(1, int(b.g), out[1]);
+}
+
+// Each step can fade out at its own pace.
+void test_steps_fade_out_at_their_own_pace() {
+  Renderer renderer(Layout::uniform(kSteps, kLedsPerStep));
+  bool lit[kMaxSteps];
+  for (bool& step : lit) step = true;
+  renderer.advance(lit, 1000, 0, 0);
+  for (bool& step : lit) step = false;
+  uint16_t fadeOut[kMaxSteps];
+  for (uint16_t& ms : fadeOut) ms = 700;
+  fadeOut[13] = 2500;
+  renderer.advanceEach(lit, 1000, 400, fadeOut);
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, renderer.level(0));
+  TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.6f, renderer.level(13));
+}
+
 // ---------------------------------------------------------------- power
 
 float currentOf(const std::vector<uint8_t>& rgb, const PowerModel& model) {
@@ -355,7 +431,14 @@ void test_settings_defaults_and_limits() {
     }
   }
   TEST_ASSERT_EQUAL(kSettingCount, int(settingByKey("nope")));
-  TEST_ASSERT_EQUAL(kEffectCount - 1, settingInfo(Setting::Effect).highest);
+  TEST_ASSERT_EQUAL(kWarmLookCount - 1, settingInfo(Setting::Effect).highest);  // only warm looks for walks
+  // A new controller has neither the sensor under the stairs nor Christmas mode switched on.
+  TEST_ASSERT_EQUAL(0, settings.get(Setting::UnderSensor));
+  TEST_ASSERT_EQUAL(4, settings.get(Setting::UnderSteps));
+  TEST_ASSERT_EQUAL(10, settings.get(Setting::UnderTimeoutS));
+  TEST_ASSERT_EQUAL(0, settings.get(Setting::Christmas));
+  TEST_ASSERT_EQUAL(16 * 60, settings.get(Setting::ChristmasStart));
+  TEST_ASSERT_EQUAL(23 * 60, settings.get(Setting::ChristmasEnd));
 
   TEST_ASSERT_TRUE(settings.set(Setting::Brightness, 500));
   TEST_ASSERT_EQUAL(100, settings.get(Setting::Brightness));
@@ -390,16 +473,20 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_every_effect_has_a_name);
-  RUN_TEST(test_every_effect_is_warm_and_in_range);
+  RUN_TEST(test_every_warm_look_is_warm_and_in_range);
+  RUN_TEST(test_christmas_looks_are_in_range_and_never_dark);
   RUN_TEST(test_every_effect_is_calm);
   RUN_TEST(test_effects_are_seamless_when_the_clock_restarts);
   RUN_TEST(test_noise_is_smooth_bounded_and_repeats);
   RUN_TEST(test_warmth_moves_warm_white_towards_amber);
   RUN_TEST(test_looks_change_from_walk_to_walk);
+  RUN_TEST(test_christmas_looks_come_in_turn);
   RUN_TEST(test_golden_tide_follows_the_walker);
   RUN_TEST(test_layout);
   RUN_TEST(test_step_fades_in_from_the_middle_and_out_again);
   RUN_TEST(test_brightness_scales_the_picture);
+  RUN_TEST(test_one_look_blends_into_another);
+  RUN_TEST(test_steps_fade_out_at_their_own_pace);
   RUN_TEST(test_power_limit_leaves_a_modest_picture_alone);
   RUN_TEST(test_power_limit_always_holds);
   RUN_TEST(test_power_limit_with_no_budget_goes_dark);

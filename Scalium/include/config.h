@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#define SCALIUM_VERSION "1.0.1"
+#define SCALIUM_VERSION "1.1.0"
 
 // Everything that describes this particular staircase and controller board. Values the
 // user is expected to tune in daily use are not here: they are settings, changed on the
@@ -15,6 +15,7 @@ namespace config {
 constexpr uint8_t kPinLedData = 16;      // "RX2": data line of the LED strip
 constexpr uint8_t kPinSensorFirst = 19;  // "D19": motion sensor at the step where the strip starts
 constexpr uint8_t kPinSensorLast = 17;   // "TX2": motion sensor at the other end of the stairs
+constexpr uint8_t kPinSensorUnder = 21;  // "D21": motion sensor under the stairs (switched on on the page)
 constexpr int8_t kPinStatusLed = 2;      // blue LED on the board; -1 if the board has none
 constexpr int8_t kPinSetupButton = 0;    // "BOOT" button on the board; -1 if the board has none
 
@@ -23,6 +24,10 @@ constexpr int8_t kPinSetupButton = 0;    // "BOOT" button on the board; -1 if th
 constexpr uint8_t kSteps = 14;
 constexpr uint8_t kLedsPerStep = 36;
 constexpr uint16_t kLedCount = kSteps * kLedsPerStep;  // 504
+
+// The strip starts at the bottom step, so the last step is the top of the stairs. The
+// sensor under the stairs lights the top steps, the ones over the space below.
+constexpr bool kLastStepIsTop = true;
 
 // ---- Power ----
 
@@ -38,6 +43,7 @@ constexpr uint16_t kFrameMs = 20;           // 50 pictures per second
 constexpr uint16_t kFadeInMs = 400;         // a step coming on
 constexpr uint16_t kFadeOutMs = 700;        // a step going off behind a walker
 constexpr uint16_t kTimeoutFadeMs = 2500;   // all steps going off together after a timeout
+constexpr uint16_t kChristmasBlendMs = 3000;  // one Christmas look blending into the next
 
 // ---- Clock ----
 
@@ -46,6 +52,12 @@ constexpr uint16_t kTimeoutFadeMs = 2500;   // all steps going off together afte
 // ignored in Auto mode; after that it treats every hour as night, so that a house
 // without internet still gets its stairs lit.
 constexpr uint32_t kClockGraceMs = 20000;
+
+// The time zone, for the Christmas hours, which are set in local time. Sunrise and sunset
+// are worked out in UTC and need none. This is Lviv (Europe/Kyiv): UTC+2, and UTC+3 from
+// the last Sunday of March to the last Sunday of October. Elsewhere: the POSIX "TZ" rule of
+// the place, listed for every zone in https://github.com/nayarsystems/posix_tz_db (zones.csv).
+constexpr char kTimeZone[] = "EET-2EEST,M3.5.0/3,M10.5.0/4";
 
 constexpr char kNtpServer1[] = "pool.ntp.org";
 constexpr char kNtpServer2[] = "time.google.com";

@@ -10,7 +10,8 @@ constexpr char kNamespace[] = "scalium";
 constexpr char kWifiName[] = "wifiName";
 constexpr char kWifiPassword[] = "wifiPass";
 constexpr char kWifiWorked[] = "wifiWorked";
-constexpr char kAdminPassword[] = "adminPass";
+// Earlier versions could store a password for changes here; it is no longer used.
+constexpr char kOldAdminPassword[] = "adminPass";
 
 Preferences prefs;
 
@@ -24,7 +25,10 @@ void putString(const char* key, const String& value) {
 
 }  // namespace
 
-void begin() { prefs.begin(kNamespace, false); }
+void begin() {
+  prefs.begin(kNamespace, false);
+  if (prefs.isKey(kOldAdminPassword)) prefs.remove(kOldAdminPassword);
+}
 
 stairs::Settings loadSettings() {
   stairs::Settings settings;
@@ -61,8 +65,5 @@ bool wifiWorked() { return prefs.getBool(kWifiWorked, false); }
 void setWifiWorked(bool worked) {
   if (wifiWorked() != worked) prefs.putBool(kWifiWorked, worked);
 }
-
-String adminPassword() { return prefs.getString(kAdminPassword, ""); }
-void saveAdminPassword(const String& password) { putString(kAdminPassword, password); }
 
 }  // namespace storage

@@ -19,6 +19,19 @@ void WalkController::reset() {
   timedOut_ = false;
 }
 
+void WalkController::holdUntilQuiet(uint32_t nowMs) {
+  for (uint8_t i = 0; i < timing_.steps; ++i) lit_[i] = true;
+  onWave_[0].running = false;
+  onWave_[1].running = false;
+  offWave_.running = false;
+  phase_ = Phase::Active;
+  occupants_ = 0;
+  twoWay_ = true;  // no sensor can end it: only quiet can
+  timedOut_ = false;
+  walkStartMs_ = nowMs;
+  lastActivityMs_ = nowMs;
+}
+
 void WalkController::note(WalkEventType type, End end) {
   if (newEvents_ < kMaxNewEvents) events_[newEvents_++] = {type, end, occupants_};
 }

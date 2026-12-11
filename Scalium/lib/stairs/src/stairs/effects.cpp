@@ -144,11 +144,7 @@ uint32_t lookWeight(EffectId id) {
     case EffectId::Honey:
     case EffectId::WarmMist:
       return 2;
-    case EffectId::Candlelight:
-    case EffectId::Embers:
-    case EffectId::Sunset:
-    case EffectId::Lava:
-    case EffectId::Count:
+    default:
       break;
   }
   return 1;
@@ -158,17 +154,22 @@ uint32_t lookWeight(EffectId id) {
 
 EffectId nextLook(EffectId current, uint32_t chance) {
   uint32_t total = 0;
-  for (uint8_t e = 0; e < kEffectCount; ++e) {
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) {
     if (EffectId(e) != current) total += lookWeight(EffectId(e));
   }
   uint32_t pick = hash32(chance) % total;
-  for (uint8_t e = 0; e < kEffectCount; ++e) {
+  for (uint8_t e = 0; e < kWarmLookCount; ++e) {
     const EffectId id = EffectId(e);
     if (id == current) continue;
     if (pick < lookWeight(id)) return id;
     pick -= lookWeight(id);
   }
   return current;
+}
+
+EffectId nextChristmasLook(EffectId current) {
+  if (!isChristmasLook(current) || uint8_t(current) + 1 >= kEffectCount) return kFirstChristmasLook;
+  return EffectId(uint8_t(current) + 1);
 }
 
 const char* effectName(EffectId id) {
@@ -181,12 +182,25 @@ const char* effectName(EffectId id) {
     case EffectId::Lava:        return "Lava";
     case EffectId::Honey:       return "Honey";
     case EffectId::WarmMist:    return "Warm mist";
+    case EffectId::BlendWave:   return "Blend wave";
+    case EffectId::Emerald:     return "Emerald";
+    case EffectId::Party:       return "Party";
+    case EffectId::Rainbow:     return "Rainbow";
+    case EffectId::Dusk:        return "Dusk";
+    case EffectId::Landscape:   return "Landscape";
+    case EffectId::TwoSines:    return "Two sines";
+    case EffectId::PinkSplash:  return "Pink splash";
+    case EffectId::Lagoon:      return "Lagoon";
+    case EffectId::FairyLights: return "Fairy lights";
+    case EffectId::Aurora:      return "Aurora";
+    case EffectId::Frost:       return "Frost";
     case EffectId::Count:       break;
   }
   return "";
 }
 
 Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float across) {
+  if (isChristmasLook(id)) return christmasColor(id, frame, step, across);
   switch (id) {
     case EffectId::Candlelight: return candlelight(frame, step, across);
     case EffectId::Embers:      return embers(frame, step, across);
@@ -195,8 +209,7 @@ Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float acros
     case EffectId::Lava:        return lava(frame, step, across);
     case EffectId::Honey:       return honey(frame, step, across);
     case EffectId::WarmMist:    return warmMist(frame, step, across);
-    case EffectId::WarmWhite:
-    case EffectId::Count:       break;
+    default:                    break;
   }
   return mix(kLightWhite, kDeepAmber, clamp01(frame.warmth));
 }

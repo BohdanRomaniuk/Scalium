@@ -126,8 +126,8 @@ void loop() {
   engine.update(input);
   seriallog::report(engine.state(nowMs), sensorsSwapped);
 
-  // The strip takes 15 ms to receive a picture; the next one waits until it is free.
-  if (engine.frameDue(nowMs) && led::ready()) {
+  // A picture every 20 ms; the strip takes 15 ms to receive one.
+  if (engine.frameDue(nowMs)) {
     if (engine.draw(nowMs, secondsSinceStart(), picture)) led::show(picture);
   }
 

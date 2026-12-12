@@ -390,6 +390,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | `include/config.h` | Pins, number of steps and LEDs, power supply, fade times, names. |
 | `lib/stairs/` | All the logic, in plain C++ with no hardware in it: `sensor` (signal clean-up), `walk` (which steps are lit), `sun` (sunrise and sunset), `effects` and `renderer` (the picture), `settings`, `engine` (all of it as one object: sensors in, pictures out). |
 | `src/main.cpp` | The lights task: reads the pins a thousand times a second, sends 50 pictures a second. |
+| `src/led_output.cpp` | The LED strip, driven by [FastLED](https://github.com/FastLED/FastLED). It sends the engine's pictures unchanged: brightness and the power limit are already in them. |
 | `src/network.cpp`, `src/web.cpp`, `src/web_page.h` | Wi-Fi, the clock, the page and its API. A separate task on the other processor core, so a slow phone or a missing router never delays a step lighting up. |
 | `src/serial_log.cpp` | The **What happened** story written to the USB serial port, for `python build.py --monitor`. |
 | `src/storage.cpp` | What survives a power cut. |

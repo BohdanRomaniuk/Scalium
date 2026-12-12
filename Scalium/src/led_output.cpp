@@ -1,6 +1,8 @@
 #include "led_output.h"
 
-#include <NeoPixelBus.h>
+#include <FastLED.h>
+
+#include <cstring>
 
 #include "config.h"
 
@@ -8,33 +10,35 @@ namespace led {
 
 namespace {
 
-// WS2812B, colours sent in green-red-blue order.
-//
-// The signal is produced by the I2S peripheral: the whole picture is prepared in memory
-// and the hardware clocks it out by itself, so Wi-Fi activity cannot disturb the timing
-// and cause flicker. If a strip ever needs the other output method, replace the second
-// template argument with NeoEsp32Rmt0Ws2812xMethod.
-NeoPixelBus<NeoGrbFeature, NeoEsp32I2s1Ws2812xMethod> strip(config::kLedCount, config::kPinLedData);
+// The picture as FastLED holds it. CRGB is three bytes in red, green, blue order, the same
+// layout the engine draws in, so a picture is copied over as it is.
+static_assert(sizeof(CRGB) == 3, "CRGB must be 3 bytes: red, green, blue");
+CRGB leds[config::kLedCount];
 
 }  // namespace
 
 void begin() {
-  strip.Begin();
-  strip.ClearTo(RgbColor(0, 0, 0));
-  strip.Show();
+  // WS2812B, colours sent in green-red-blue order. FastLED sends the signal with the
+  // ESP32's RMT peripheral, its standard output on this chip. If the strip ever flickers
+  // or shows wrong colours, the other output method is FastLED's I2S engine, which sends
+  // the whole picture by DMA: put this line just above addLeds.
+  //   FastLED.setExclusiveDriver<fl::Bus::FLEX_IO, 0>();
+  FastLED.addLeds<WS2812B, config::kPinLedData, GRB>(leds, config::kLedCount);
+
+  // The engine already decides every colour exactly: brightness, the power limit and the
+  // spreading of in-between levels over neighbouring LEDs are all done in lib/stairs and
+  // covered by its tests. FastLED sends the values unchanged.
+  FastLED.setBrightness(255);
+  FastLED.setCorrection(UncorrectedColor);
+  FastLED.setTemperature(UncorrectedTemperature);
+  FastLED.setDither(DISABLE_DITHER);
+
+  FastLED.clear(true);  // every LED off
 }
 
-bool ready() { return strip.CanShow(); }
-
 void show(const uint8_t* rgb) {
-  uint8_t* out = strip.Pixels();
-  for (uint16_t i = 0; i < config::kLedCount; ++i, rgb += 3, out += 3) {
-    out[0] = rgb[1];  // green
-    out[1] = rgb[0];  // red
-    out[2] = rgb[2];  // blue
-  }
-  strip.Dirty();
-  strip.Show();
+  std::memcpy(leds, rgb, sizeof(leds));
+  FastLED.show();
 }
 
 }  // namespace led

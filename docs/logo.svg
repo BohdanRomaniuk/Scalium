@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128">
+  <title>Scalium</title>
+  <style>
+    .tread{stroke:#31c469;transform-box:fill-box;transform-origin:center;animation:tread 4s cubic-bezier(.2,.7,.2,1) infinite both}
+    .t2{animation-delay:.25s}
+    .t3{animation-delay:.5s}
+    @keyframes tread{0%{transform:scaleX(0);opacity:0}15%,70%{transform:scaleX(1);opacity:1}85%,100%{transform:scaleX(0);opacity:0}}
+    @media (prefers-reduced-motion:reduce){.tread{animation:none}}
+  </style>
+  <g fill="none" stroke-width="7" stroke-linecap="round">
+    <path d="M23 14A9 9 0 0 0 23 32M41 32A9 9 0 0 1 41 50" stroke="#21703f"/>
+    <path class="tread t1" d="M14 50H41"/>
+    <path class="tread t2" d="M23 32H41"/>
+    <path class="tread t3" d="M23 14H50"/>
+  </g>
+</svg>

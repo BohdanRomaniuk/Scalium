@@ -6,6 +6,7 @@
 
 #include "config.h"
 #include "storage.h"
+#include "wled_app.h"
 
 namespace network {
 
@@ -107,6 +108,7 @@ void manageWifi() {
     askForTheTime();
     if (!mdnsRunning && MDNS.begin(config::kHostname)) {
       MDNS.addService("http", "tcp", 80);
+      wledapp::announce();  // so the WLED phone app finds the stairs
       mdnsRunning = true;
     }
     if (setupOpen) closeSetupNetwork();

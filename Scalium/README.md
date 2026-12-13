@@ -251,6 +251,22 @@ for ten minutes.
 | Slow blink | Wi-Fi details are stored, but the network cannot be reached at the moment. |
 | Off | All is well (or no Wi-Fi is set up and the setup network has closed). |
 
+## The WLED phone app
+
+The stairs show up in the WLED app ([Android](https://play.google.com/store/apps/details?id=ca.cgagnier.wlednativeandroid),
+iOS) like any WLED light: the app finds them on the Wi-Fi by itself (or add them by the address the page shows under
+**Wi-Fi**), lists them as **Scalium** and opens this page when you tap them.
+
+| In the app | On the stairs |
+|---|---|
+| On/off switch | Off sets the mode to *Off*; on sets it back to the mode it had before (*Auto* if the controller has restarted since). |
+| Brightness slider | The brightness of what is shown now: *Christmas brightness* during the Christmas hours, otherwise *Brightness*. Stored 3 s after the slider is let go. |
+| Colour of the entry | The colour of the current look, from the middle of the stairs. |
+| Firmware updates | Never offered: the controller tells the app that updates over Wi-Fi are off, and its update page only takes files sent from the Scalium page. |
+
+The app talks to the controller through a part of WLED's interface (`/json`, `/json/state`,
+`/json/info` and a WebSocket at `/ws`), described in `src/wled_app.h`.
+
 ## Settings
 
 Everything is changed on the page and stored in the controller at once.
@@ -376,6 +392,9 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
   must be addressed to the controller by its number or by `scalium` / `scalium.local`. Together
   these keep a web page from somewhere else, opened on a phone in the same Wi-Fi, from
   reconfiguring or reflashing the controller behind your back.
+- The WLED app cannot send that header, so its two settings (on/off and brightness) are also
+  accepted without it from senders that are not a web page: browsers always name the site a
+  request comes from, apps name none. A page from another site still cannot change them.
 - There is no password for the page: anybody in your Wi-Fi can open it and change settings,
   so the Wi-Fi password is what keeps strangers out.
 - The Wi-Fi password is stored in the chip's flash, not encrypted. It is never sent back over
@@ -393,6 +412,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | `src/led_output.cpp` | The LED strip, driven by [FastLED](https://github.com/FastLED/FastLED). It sends the engine's pictures unchanged: brightness and the power limit are already in them. |
 | `src/network.cpp`, `src/web.cpp`, `src/web_page.h` | Wi-Fi, the clock, the page and its API. A separate task on the other processor core, so a slow phone or a missing router never delays a step lighting up. |
 | `src/serial_log.cpp` | The **What happened** story written to the USB serial port, for `python build.py --monitor`. |
+| `src/wled_app.cpp` | The part of WLED's interface the WLED phone app uses; the message parsing and WebSocket frames it relies on are in `lib/stairs/src/stairs/wled_api.cpp`, with tests. |
 | `src/storage.cpp` | What survives a power cut. |
 | `src/boot_guard.cpp` | Going back to the previous firmware after repeated crashes. |
 | `test/` | The tests, run by `python build.py --test`. |

@@ -52,6 +52,8 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
   than the supply delivers, before the first step comes on.
 - **One web page for everything.** Settings, a live view of every step and sensor, a list of
   what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi.
+- **In the WLED app.** The stairs show up in the WLED phone app (Android and iOS) next to your
+  other lights, with an on/off switch and a brightness slider; tapping them opens this page.
 - **Safe updates.** New firmware goes to the spare half of the flash; after three crashes in a
   row the controller goes back to the previous one by itself.
 - **Tested on the PC.** Sensor filtering, the walk logic, the sun, every look and the power

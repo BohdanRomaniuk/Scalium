@@ -66,7 +66,7 @@ out on the controller from the date and the place (Lviv, 49.84 N 24.03 E, unless
 page), with the method WLED uses: the sunrise equation from the *Almanac for Computers*, with the
 sun's upper edge on the horizon. The tests check that it gives the very minutes WLED showed for
 Lviv, and that it stays within two minutes of an independent astronomy library through the year.
-*Night starts after sunset by* and *Night ends after sunrise by* move the two moments by up to
+*Start after sunset* and *End after sunrise* (under **Night**) move the two moments by up to
 three hours either way.
 
 The clock comes from the internet (NTP) and runs on UTC; sunrise and sunset need no time zone,
@@ -233,7 +233,7 @@ elsewhere and never touches WLED's.
    open <http://192.168.4.1>. A computer that also has a cable connection opens a Microsoft
    page instead, because it still reaches the internet through the cable: type
    <http://192.168.4.1> there yourself.
-2. Under **Wi-Fi**, choose your network, enter its password, press **Save and connect**. The
+2. Under **Wi-Fi**, choose your network, enter its password, press **Connect**. The
    controller restarts and joins your Wi-Fi.
 3. Join your own Wi-Fi with the phone again and open <http://scalium.local>. If the phone does
    not know that name, look up the address of the device called `scalium` in your router.
@@ -304,17 +304,17 @@ missing from the table shows in English.
 | Fastest possible walk | 2000 ms | A far sensor that fires sooner than this cannot be the same person. |
 | Swap the two sensors | off | |
 | Latitude, longitude | 49.84, 24.03 | |
-| Night starts after sunset by | 0 min | Negative: before sunset. |
-| Night ends after sunrise by | 0 min | Negative: before sunrise. |
+| Start after sunset | 0 min | When night starts. Negative: before sunset. |
+| End after sunrise | 0 min | When night ends. Negative: before sunrise. |
 | Use the sensor under the stairs | off | See [Under the stairs](#under-the-stairs). |
 | Steps to light, from the top | 4 | |
-| Go dark after no movement there for | 10 s | |
+| Go dark after no movement for | 10 s | |
 | Christmas mode | off | See [Christmas mode](#christmas-mode). |
 | Start at sunset | off | The hours begin at each day's sunset instead of *Every day from*. |
 | Every day from, Until | 16:00, 23:00 | Local time. |
 | Next look every | 20 s | |
 | Brightness (Christmas) | 25 % | |
-| LED strip data | GPIO 16 | A change restarts the controller. See [Hardware](#hardware). |
+| LED strip | GPIO 16 | A change restarts the controller. See [Hardware](#hardware). |
 | Sensor at the first step, at the last step, under the stairs | GPIO 19, 17, 21 | |
 | Power supply | 3000 mA | See [Brightness and the power supply](#brightness-and-the-power-supply). |
 

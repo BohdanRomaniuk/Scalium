@@ -60,6 +60,13 @@ select{max-width:100%}
 button{cursor:pointer;background:#1b3a2a;border-color:#2e6b4a}
 button:active{background:#245a3d}
 .row{display:flex;gap:10px;flex-wrap:wrap}
+.row button{flex:1 1 0;min-width:0}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
+.pair label{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:space-between;gap:4px;margin:0;min-width:0}
+.pair label>span{flex:none;font-size:14px}
+.ctl{display:flex;align-items:center;gap:6px}
+.pair .ctl>input:not([type=checkbox]),.pair .ctl>select,.pair label>input{width:100%;min-width:0}
+.pair .unit{min-width:0;white-space:nowrap}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#1b3a2a;border:1px solid #2e6b4a;border-radius:10px;padding:8px 16px;opacity:0;transition:opacity .25s;pointer-events:none}
 #toast.show{opacity:1}
 #lang{display:flex;gap:4px}
@@ -141,9 +148,9 @@ button:active{background:#245a3d}
 <h2 data-t>Try it</h2>
 <p class="dim" data-t>Acts as if the sensor saw someone. Works by day too.</p>
 <div class="row">
-<button data-t onclick="trigger('first')">Sensor at the first step</button>
-<button data-t onclick="trigger('last')">Sensor at the last step</button>
-<button data-t id="tryUnder" onclick="trigger('under')" hidden>Sensor under the stairs</button>
+<button data-t onclick="trigger('first')">First step</button>
+<button data-t onclick="trigger('last')">Last step</button>
+<button data-t id="tryUnder" onclick="trigger('under')" hidden>Under the stairs</button>
 </div>
 </section>
 
@@ -165,16 +172,16 @@ button:active{background:#245a3d}
 <h2 data-t>Wi-Fi</h2>
 <p id="wifiState" class="dim"></p>
 <label><span data-t>Network</span><select id="wifiList" onchange="$('wifiName').value=this.value"><option value="" data-t>Press "Search" for a list</option></select></label>
-<label><span data-t>Network name</span><input id="wifiName" type="text" maxlength="32" autocapitalize="off" autocomplete="off"></label>
-<label><span data-t>Password</span><input id="wifiPass" type="password" maxlength="63" autocomplete="off"></label>
-<div class="row"><button data-t onclick="saveWifi()">Save and connect</button><button data-t onclick="scan()">Search</button></div>
+<div class="pair"><label><span data-t>Network name</span><input id="wifiName" type="text" maxlength="32" autocapitalize="off" autocomplete="off"></label>
+<label><span data-t>Password</span><input id="wifiPass" type="password" maxlength="63" autocomplete="off"></label></div>
+<div class="row"><button data-t onclick="saveWifi()">Connect</button><button data-t onclick="scan()">Search</button></div>
 </section>
 
 <section>
 <h2 data-t>System</h2>
 <p class="dim" id="sys"></p>
 <label><span><span data-t>New firmware</span> <small>(Scalium_&hellip;.bin)</small></span><input id="fw" type="file" accept=".bin" style="width:170px"></label>
-<div class="row"><button data-t onclick="update()">Install firmware</button><button data-t onclick="restart()">Restart</button></div>
+<div class="row"><button data-t onclick="update()">Install</button><button data-t onclick="restart()">Restart</button></div>
 </section>
 </main>
 <div id="toast"></div>
@@ -219,11 +226,11 @@ const UK = {
   'Press "Search" for a list': 'Натисніть «Пошук», щоб побачити список',
   'Network name': 'Назва мережі',
   'Password': 'Пароль',
-  'Save and connect': 'Зберегти й підключитися',
+  'Connect': 'Підключитися',
   'Search': 'Пошук',
   'System': 'Система',
   'New firmware': 'Нова прошивка',
-  'Install firmware': 'Встановити прошивку',
+  'Install': 'Встановити',
   'Restart': 'Перезапустити',
 
   // settings
@@ -245,7 +252,7 @@ const UK = {
   'Swap the two sensors': 'Поміняти датчики місцями',
   'Use the sensor under the stairs': 'Використовувати датчик під сходами',
   'Steps to light, from the top': 'Кількість сходинок згори',
-  'Go dark after no movement there for': 'Гасити, якщо там немає руху протягом',
+  'Go dark after no movement for': 'Гасити, якщо руху немає',
   'Christmas mode': 'Різдвяний режим',
   'Start at sunset': 'Починати із заходом сонця',
   'Every day from': 'Щодня з',
@@ -253,14 +260,16 @@ const UK = {
   'Next look every': 'Зміна ефекту кожні',
   'Latitude': 'Широта',
   'Longitude': 'Довгота',
-  'Night starts after sunset by': 'Ніч починається після заходу сонця через',
-  'Night ends after sunrise by': 'Ніч закінчується після сходу сонця через',
-  'LED strip data': 'Дані світлодіодної стрічки',
+  'Start after sunset': 'Початок після заходу',
+  'End after sunrise': 'Кінець після сходу',
+  'LED strip': 'Світлодіодна стрічка',
+  'First step': 'Перша сходинка',
+  'Last step': 'Остання сходинка',
   'Sensor at the first step': 'Датчик біля першої сходинки',
   'Sensor at the last step': 'Датчик біля останньої сходинки',
   'Sensor under the stairs': 'Датчик під сходами',
   'Power supply': 'Блок живлення',
-  'ms': 'мс', 's': 'с', 'min': 'хв', 'steps': 'сходинок', 'mA': 'мА',
+  'ms': 'мс', 's': 'с', 'min': 'хв', 'mA': 'мА',
   'All steps show the Christmas looks in turn; walking makes no difference. The same start and end: all day.':
     'Усі сходинки по черзі показують різдвяні ефекти; рух не враховується. Однаковий час початку й кінця — увесь день.',
 
@@ -453,8 +462,8 @@ const FIELDS = [
   ['walk', 'minTravMs', 'Fastest possible walk', 'number', 'ms'],
   ['walk', 'swapSensors', 'Swap the two sensors', 'check'],
   ['under', 'under', 'Use the sensor under the stairs', 'check'],
-  ['under', 'underSteps', 'Steps to light, from the top', 'number', 'steps'],
-  ['under', 'underTimeS', 'Go dark after no movement there for', 'number', 's'],
+  ['under', 'underSteps', 'Steps to light, from the top', 'number'],
+  ['under', 'underTimeS', 'Go dark after no movement for', 'number', 's'],
   ['xmas', 'xmas', 'Christmas mode', 'check'],
   ['xmas', 'xmasSunset', 'Start at sunset', 'check'],
   ['xmas', 'xmasStart', 'Every day from', 'time'],
@@ -463,14 +472,21 @@ const FIELDS = [
   ['xmas', 'xmasBright', 'Brightness', 'range', '%'],
   ['sun', 'latE4', 'Latitude', 'degrees'],
   ['sun', 'lonE4', 'Longitude', 'degrees'],
-  ['sun', 'sunsetShift', 'Night starts after sunset by', 'number', 'min'],
-  ['sun', 'sunriseShift', 'Night ends after sunrise by', 'number', 'min'],
-  ['wiring', 'pinLed', 'LED strip data', 'pin', 'ledPins'],
+  ['sun', 'sunsetShift', 'Start after sunset', 'number', 'min'],
+  ['sun', 'sunriseShift', 'End after sunrise', 'number', 'min'],
+  ['wiring', 'pinLed', 'LED strip', 'pin', 'ledPins'],
+  ['wiring', 'supplyMa', 'Power supply', 'number', 'mA', 100],
   ['wiring', 'pinFirst', 'Sensor at the first step', 'pin', 'sensorPins'],
   ['wiring', 'pinLast', 'Sensor at the last step', 'pin', 'sensorPins'],
   ['wiring', 'pinUnder', 'Sensor under the stairs', 'pin', 'sensorPins'],
-  ['wiring', 'supplyMa', 'Power supply', 'number', 'mA', 100],
 ];
+
+// Settings shown side by side, two to a row: the first key of each pair, and its partner,
+// which must come right after it in FIELDS.
+const PAIRS = {brightness: 'warmth', onStepMs: 'offStepMs', exitDelayMs: 'idleTimeoutS', underSteps: 'underTimeS',
+  xmasStart: 'xmasEnd', xmasEveryS: 'xmasBright', latE4: 'lonE4', sunsetShift: 'sunriseShift',
+  pinLed: 'supplyMa', pinFirst: 'pinLast'};
+const PARTNERS = new Set(Object.values(PAIRS));
 
 // Times of day are kept as minutes after midnight.
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
@@ -503,11 +519,15 @@ function post(path, body, done) {
 // Built again on every language switch.
 function buildSettings(data) {
   for (const section of new Set(FIELDS.map(f => f[0]))) $(section).textContent = '';
+  let pair = null;  // the row a pair of settings is going into
   for (const [section, key, label, kind, extra, step] of FIELDS) {
+    const paired = key in PAIRS || PARTNERS.has(key);
     const row = document.createElement('label');
     const text = document.createElement('span');
     text.textContent = t(label);
     row.appendChild(text);
+    const holder = paired ? document.createElement('div') : row;  // input and unit
+    if (paired) { holder.className = 'ctl'; row.appendChild(holder); }
     const range = data.range[key];
     let input;
     if (kind === 'select') {
@@ -523,13 +543,13 @@ function buildSettings(data) {
       else if (kind !== 'check' && kind !== 'time') { input.min = range[0]; input.max = range[1]; if (step) input.step = step; }
     }
     input.id = 'f_' + key;
-    row.appendChild(input);
+    holder.appendChild(input);
     if (kind === 'range' || (kind === 'number' && extra)) {
       const unit = document.createElement('small');
       unit.className = 'unit';
       unit.id = 'u_' + key;
       unit.textContent = t(extra);
-      row.appendChild(unit);
+      holder.appendChild(unit);
     }
     input.onchange = () => {
       let value = kind === 'check' ? (input.checked ? 1 : 0) :
@@ -542,7 +562,12 @@ function buildSettings(data) {
       });
     };
     if (kind === 'range') input.oninput = () => $('u_' + key).textContent = input.value + ' %';
-    $(section).appendChild(row);
+    if (key in PAIRS) {
+      pair = document.createElement('div');
+      pair.className = 'pair';
+      $(section).appendChild(pair);
+    }
+    (paired ? pair : $(section)).appendChild(row);
   }
   fillSettings(data);
 }

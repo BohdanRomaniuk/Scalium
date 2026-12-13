@@ -1,12 +1,16 @@
-# Publishes a GitHub release when version.txt changes: the tests run, the firmware is built,
-# and Scalium_<version>.bin and Scalium_<version>_full.bin are attached to the release
-# v<version>. A version that already has a release is left alone.
+# Publishes a GitHub release, only when started by hand: the tests run, the firmware is
+# built, and Scalium_<version>.bin and Scalium_<version>_full.bin are attached to release
+# v<version>, the version in version.txt. A version that already has a release is left alone.
+#
+# To start it, push a tag for the version in version.txt:
+#     git tag v1.5.2 && git push origin v1.5.2
+# or press "Run workflow" on the Actions page (GitHub offers that button only for workflows
+# on the default branch).
 name: Release
 
 on:
   push:
-    branches: [master, wled-staircase]
-    paths: [version.txt]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -36,7 +40,11 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version.txt ($version): tag v$version instead"
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
             echo "::notice::v$version is already released; nothing to do"
             echo "new=false" >> "$GITHUB_OUTPUT"
           else
@@ -67,7 +75,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          previous=$(git describe --tags --abbrev=0 --match 'v*' 2>/dev/null || true)
+          previous=$(git describe --tags --abbrev=0 --match 'v*' --exclude "v$VERSION" 2>/dev/null || true)
           if [ -n "$previous" ]; then
             changes=$(git log --format='- %s' "$previous..HEAD")
             since="Since $previous"

@@ -19,8 +19,8 @@ about the firmware is in `src/Scalium/README.md`.
 - `docs/` — logo and README pictures.
 - `version.txt` — the firmware version, the only place it is written.
 - `.github/workflows/` — `check.yml` runs the tests and the build for every pull request;
-  `release.yml` publishes release `v<version>` with both `.bin` files when `version.txt`
-  changes on `master` or `wled-staircase`.
+  `release.yml` publishes release `v<version>` with both `.bin` files, only when started by
+  hand: pushing the tag `v<version>`, or **Run workflow** on the Actions page.
 
 ## Commands
 
@@ -68,8 +68,8 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
 ## Working rules
 
 - Bump `version.txt` for every firmware change. One commit per version, message
-  `Scalium X.Y.Z: <what changed>`, with the details in the body. Pushing it publishes a public
-  release, so push a new version only when the user asks.
+  `Scalium X.Y.Z: <what changed>`, with the details in the body. Releases are never automatic:
+  push a `v<version>` tag (which publishes a public release) only when the user asks.
 - After changing `src/web.cpp` or `src/web_page.h`, check the result on the device:
   - `/api/status` and `/api/settings` still parse as JSON;
   - the page script has no errors;

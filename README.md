@@ -155,7 +155,7 @@ the USB log, the API and troubleshooting.
 | [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
 | [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
 | [`docs/`](docs) | The logo and the pictures in this README. |
-| [`version.txt`](version.txt) | The firmware version. Changing it publishes a release. |
+| [`version.txt`](version.txt) | The firmware version, the one place it is written. |
 | [`.github/workflows/`](.github/workflows) | The pull request check and the release. |
 | [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |
 
@@ -177,8 +177,8 @@ compiler, SDK and libraries in `platformio.ini`), so a build next year gives the
 firmware.
 
 The version is written once, in [`version.txt`](version.txt). GitHub Actions run the tests and
-the build for every pull request ([`check.yml`](.github/workflows/check.yml)). When
-`version.txt` changes, they publish a release with both firmware files
+the build for every pull request ([`check.yml`](.github/workflows/check.yml)). A release with
+both firmware files is published by hand, by pushing the tag `v<version>`
 ([`release.yml`](.github/workflows/release.yml)).
 
 ## Acknowledgements

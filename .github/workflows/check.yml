@@ -1,5 +1,5 @@
 # Runs the tests and builds the firmware for every pull request.
-name: Check
+name: PR-Build
 
 on:
   pull_request:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-${{ github.ref }}
+  group: pr-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

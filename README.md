@@ -53,7 +53,8 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 - **Wiring on the page.** The pins of the LED strip and of all three sensors are chosen on the
   page; only pins that are safe to use are offered.
 - **One web page for everything.** Settings, a live view of every step and sensor, a list of
-  what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi.
+  what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi. In English and
+  Ukrainian, switched with one tap.
 - **In the WLED app.** The stairs show up in the WLED phone app (Android and iOS) next to your
   other lights, with an on/off switch and a brightness slider; tapping them opens this page.
 - **Safe updates.** New firmware goes to the spare half of the flash; after three crashes in a

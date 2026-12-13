@@ -283,6 +283,12 @@ The app talks to the controller through a part of WLED's interface (`/json`, `/j
 
 Everything is changed on the page and stored in the controller at once.
 
+The page speaks English and Ukrainian: **EN / UA** at the top right switches every text at
+once, without reloading. The browser remembers the choice; on the first visit the page follows
+the phone's or computer's language. All the texts are in `src/web_page.h`: the page is
+written in English, and the `UK` table next to it holds the Ukrainian for each text. A text
+missing from the table shows in English.
+
 | On the page | Default | |
 |---|---|---|
 | React | To movement, at night | Or: to movement day and night, always on, off. |

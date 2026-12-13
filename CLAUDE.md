@@ -1,8 +1,8 @@
 # CLAUDE.md
 
-Staircase lighting for an ESP32: a WS2812B strip under 14 steps and motion sensors at both
-ends (and optionally under the stairs). The user-facing overview is `README.md`; everything
-about the firmware is in `src/Scalium/README.md`.
+Staircase lighting for an ESP32: a WS2812B strip under the steps (14 steps of 36 LEDs by
+default) and motion sensors at both ends (and optionally under the stairs). The user-facing
+overview is `README.md`; everything about the firmware is in `src/Scalium/README.md`.
 
 ## Layout
 
@@ -11,7 +11,7 @@ about the firmware is in `src/Scalium/README.md`.
     power limit, settings, pins, WLED-app message parsing. Covered by tests in `test/`.
   - `src/` — the hardware side: `main.cpp` (lights task), `led_output.cpp` (FastLED),
     `network.cpp`, `web.cpp` (API), `web_page.h` (the whole page), `wled_app.cpp`.
-  - `include/config.h` — the staircase (steps, LEDs), fade times, names.
+  - `include/config.h` — which end is the top, current per LED, fade times, names.
   - `extra_script.py` — part of the PlatformIO build: the version from `version.txt`, and the
     full flash image (`firmware/Scalium_<version>_full.bin`, written at `0x0`).
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
@@ -49,6 +49,9 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
 - **Pins** that may be chosen, and the rule that one pin does one job: `stairs/pins.h`.
   FastLED takes the LED pin as a template argument, so `led_output.cpp` sets up every
   allowed pin and picks one at start-up; a new LED pin restarts the controller.
+- **Steps and LEDs per step** are settings too (`stairs/shape.h`: at most 32 steps and
+  `kMaxLeds` LEDs). The LED buffers are sized for `kMaxLeds`; the engine and FastLED are set
+  up for the stored values at start-up, so a change restarts the controller.
 - **Power limit**: the engine dims each picture to stay within the `supplyMa` setting.
   FastLED's own power limit stays off; it would dim a second time.
 - **FastLED is device-only.** It does not build for the native test environment on Windows,
@@ -84,8 +87,8 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
   3. Crop it below the **Walking** section.
 - Tell the user about every flash. Going back to WLED, or erasing the flash, needs their
   go-ahead first.
-- Commit and push only when asked. Work on branch `wled-staircase`; pull request #1 must
-  never be merged.
+- Commit and push only when asked. `master` is the main branch: do new work on a branch of
+  its own and bring it in with a pull request. Never merge a pull request yourself.
 - Do not apply `src/wled/RELAY_PLAN.md` and do not edit the `src/wled/WLED` submodule unless
   asked.
 - Never name the developer whose staircase project some of the firmware's ideas come from,

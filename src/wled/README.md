@@ -17,10 +17,10 @@ settings as defaults. No WLED source is modified.
 
 ## Hardware
 
-The wiring is the same as for the custom firmware in `../Scalium` (its `include/config.h`), so
-the two can be swapped without touching a wire. The three signal pins are all on one side of the
-board. All of it can be changed later in the WLED UI without rebuilding. Do not put sensors on
-`TX0`/`RX0`, which are the USB serial port.
+The wiring is the same as the custom firmware's defaults in `../Scalium` (its settings table,
+`lib/stairs/src/stairs/settings.h`), so the two can be swapped without touching a wire. The
+three signal pins are all on one side of the board. All of it can be changed later in the WLED
+UI without rebuilding. Do not put sensors on `TX0`/`RX0`, which are the USB serial port.
 
 | | |
 |---|---|

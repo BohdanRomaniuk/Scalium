@@ -19,6 +19,7 @@
 #include "shared.h"
 #include "stairs/engine.h"
 #include "stairs/pins.h"
+#include "stairs/shape.h"
 #include "storage.h"
 
 namespace {
@@ -27,9 +28,9 @@ namespace {
 constexpr time_t kEarliestValidTime = 1700000000;
 constexpr uint32_t kStatusEveryMs = 200;
 
-stairs::EngineConfig engineConfig() {
+stairs::EngineConfig engineConfig(const stairs::Settings& settings) {
   stairs::EngineConfig c;
-  c.layout = stairs::Layout::uniform(config::kSteps, config::kLedsPerStep);
+  c.layout = stairs::layoutOf(settings);
   c.power.controllerMa = config::kControllerMa;
   c.power.ledIdleMa = config::kLedIdleMa;
   c.power.ledFullMa = config::kLedFullMa;
@@ -43,8 +44,10 @@ stairs::EngineConfig engineConfig() {
   return c;
 }
 
-stairs::Engine engine(engineConfig());
-uint8_t picture[config::kLedCount * 3];
+// Made in setup(), for the number of steps and LEDs the settings give. Those are kept as
+// they were at start-up: a new staircase restarts the controller (web.cpp).
+stairs::Engine* engine = nullptr;
+uint8_t picture[stairs::kMaxLeds * 3];
 uint32_t settingsVersion = 0;
 
 // The LED strip's pin, chosen once at start-up.
@@ -71,7 +74,7 @@ void useSensorPin(uint8_t index, int32_t pin) {
 bool sensorHigh(uint8_t index) { return sensorPin[index] != kNoPin && digitalRead(sensorPin[index]) == HIGH; }
 
 void useSettings(const stairs::Settings& settings) {
-  engine.applySettings(settings);
+  engine->applySettings(settings);
   useSensorPin(uint8_t(stairs::SensorId::First), settings.get(stairs::Setting::PinFirst));
   useSensorPin(uint8_t(stairs::SensorId::Last), settings.get(stairs::Setting::PinLast));
   useSensorPin(uint8_t(stairs::SensorId::Under), settings.get(stairs::Setting::PinUnder));
@@ -117,10 +120,17 @@ void setup() {
     Serial.println("Stored pins could not be used together: back to the default pins");
     storage::saveSettings(settings);
   }
+  if (stairs::repairShape(settings)) {
+    Serial.println("Stored steps would need too many LEDs: back to the default staircase");
+    storage::saveSettings(settings);
+  }
   shared.begin(settings);
 
+  engine = new stairs::Engine(engineConfig(settings));
+  const stairs::Layout& layout = engine->layout();
   ledPin = uint8_t(settings.get(stairs::Setting::PinLed));
-  led::begin(ledPin);
+  led::begin(ledPin, layout.leds);
+  Serial.printf("%u steps, %u LEDs\n", unsigned(layout.steps), unsigned(layout.leds));
   Serial.printf("LED strip on GPIO %u, sensors on GPIO %ld, %ld and %ld (under the stairs)\n", unsigned(ledPin),
                 long(settings.get(stairs::Setting::PinFirst)), long(settings.get(stairs::Setting::PinLast)),
                 long(settings.get(stairs::Setting::PinUnder)));
@@ -156,19 +166,19 @@ void loop() {
   input.clockSet = now >= kEarliestValidTime;
   input.utcNow = int64_t(now);
   input.localMinute = input.clockSet ? localMinute(now) : -1;
-  engine.update(input);
-  seriallog::report(engine.state(nowMs), loggedPin);
+  engine->update(input);
+  seriallog::report(engine->state(nowMs), loggedPin);
 
   // A picture every 20 ms; the strip takes 15 ms to receive one.
-  if (engine.frameDue(nowMs)) {
-    if (engine.draw(nowMs, secondsSinceStart(), picture)) led::show(picture);
+  if (engine->frameDue(nowMs)) {
+    if (engine->draw(nowMs, secondsSinceStart(), picture)) led::show(picture);
   }
 
   if (firstPass || nowMs - lastStatusMs >= kStatusEveryMs) {
     lastStatusMs = nowMs;
     Status status;
     status.uptimeS = uint32_t(secondsSinceStart());
-    status.engine = engine.state(nowMs);
+    status.engine = engine->state(nowMs);
     shared.setStatus(status);
   }
 

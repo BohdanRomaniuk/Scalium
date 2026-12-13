@@ -14,6 +14,7 @@
 #include "stairs/engine.h"
 #include "stairs/pins.h"
 #include "stairs/request_guard.h"
+#include "stairs/shape.h"
 #include "storage.h"
 #include "web_page.h"
 #include "wled_app.h"
@@ -24,7 +25,7 @@
 //   GET  /api/status      what the stairs are doing right now
 //   GET  /api/settings    all settings with their allowed ranges
 //   POST /api/settings    change settings: key=value pairs, keys as in settings.h; a new
-//                         LED pin restarts the controller
+//                         LED pin, number of steps or LEDs per step restarts the controller
 //   POST /api/trigger     end=first|last|under: act as if that sensor had fired
 //   GET  /api/networks    Wi-Fi networks in range
 //   POST /api/wifi        name=...&password=...: store and restart
@@ -191,8 +192,9 @@ void handleStatus() {
   json.add("twoWay", status.twoWay);
   json.add("walks", status.walks);
   char lit[stairs::kMaxSteps + 1];
-  for (uint8_t i = 0; i < config::kSteps; ++i) lit[i] = (status.litMask >> i) & 1u ? '1' : '0';
-  lit[config::kSteps] = '\0';
+  const uint8_t steps = status.steps < stairs::kMaxSteps ? status.steps : stairs::kMaxSteps;
+  for (uint8_t i = 0; i < steps; ++i) lit[i] = (status.litMask >> i) & 1u ? '1' : '0';
+  lit[steps] = '\0';
   json.add("lit", lit);
   json.add("glowing", status.glowing);
   json.add("effect", uint32_t(status.effect));
@@ -303,17 +305,20 @@ void handlePostSettings() {
     settings.set(setting, value);
   }
   char reason[100];
-  if (!stairs::pinsUsable(settings, reason, sizeof reason)) {
+  if (!stairs::pinsUsable(settings, reason, sizeof reason) || !stairs::shapeUsable(settings, reason, sizeof reason)) {
     sendError(400, reason);
     return;
   }
-  // The LED strip moves to a new pin only at start-up (led_output.cpp), so a new LED pin is
-  // stored and the controller restarts. Sensors move at once.
-  const bool newLedPin = settings.get(stairs::Setting::PinLed) != shared.settings().get(stairs::Setting::PinLed);
+  // The LED strip and the engine are set up only at start-up (led_output.cpp, main.cpp), so
+  // a new LED pin or a new staircase is stored and the controller restarts. Sensors move
+  // at once.
+  const stairs::Settings before = shared.settings();
+  const bool restart = settings.get(stairs::Setting::PinLed) != before.get(stairs::Setting::PinLed) ||
+                       stairs::shapeDiffers(settings, before);
   storage::saveSettings(settings);
   shared.setSettings(settings);
-  sendSettings(settings, newLedPin);
-  if (newLedPin) network::restartSoon();
+  sendSettings(settings, restart);
+  if (restart) network::restartSoon();
 }
 
 void handleTrigger() {

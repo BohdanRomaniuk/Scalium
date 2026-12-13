@@ -2,22 +2,23 @@
 
 Staircase lighting for an ESP32: a WS2812B strip under 14 steps and motion sensors at both
 ends (and optionally under the stairs). The user-facing overview is `README.md`; everything
-about the firmware is in `Scalium/README.md`.
+about the firmware is in `src/Scalium/README.md`.
 
 ## Layout
 
-- `Scalium/` — the custom firmware (PlatformIO). This is where the work happens.
+- `src/Scalium/` — the custom firmware (PlatformIO). This is where the work happens.
   - `lib/stairs/` — all the logic in plain C++, no hardware: sensors, walks, sun, looks,
     power limit, settings, pins, WLED-app message parsing. Covered by tests in `test/`.
   - `src/` — the hardware side: `main.cpp` (lights task), `led_output.cpp` (FastLED),
     `network.cpp`, `web.cpp` (API), `web_page.h` (the whole page), `wled_app.cpp`.
   - `include/config.h` — the staircase (steps, LEDs), fade times, names, `SCALIUM_VERSION`.
-- `wled/` — the alternative WLED build for the same wiring. `wled/WLED` is a submodule.
+- `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
+  submodule.
 - `docs/` — logo and README pictures.
 
 ## Commands
 
-Run from `Scalium/`. Python comes from `.venv` (created by `build.py` on first use).
+Run from `src/Scalium/`. Python comes from `.venv` (created by `build.py` on first use).
 
 ```sh
 python build.py --test                 # PC tests, then the ESP32 build -> firmware/Scalium_<version>.bin
@@ -68,7 +69,7 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
   - the layout still works at phone width (390 px).
 
   The PC tests do not cover the page.
-- Update `README.md` and `Scalium/README.md` when a feature or a page label changes.
+- Update `README.md` and `src/Scalium/README.md` when a feature or a page label changes.
 - To retake `docs/web-page.png`:
   1. Press a *Try it* button, so the stairs are lit.
   2. Within about 3 s, take a screenshot with headless Chrome: `--lang=en-US`, a fresh
@@ -78,7 +79,8 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
   go-ahead first.
 - Commit and push only when asked. Work on branch `wled-staircase`; pull request #1 must
   never be merged.
-- Do not apply `wled/RELAY_PLAN.md` and do not edit the `wled/WLED` submodule unless asked.
+- Do not apply `src/wled/RELAY_PLAN.md` and do not edit the `src/wled/WLED` submodule unless
+  asked.
 - Never name the developer whose staircase project some of the firmware's ideas come from,
   anywhere in the repository or in commit messages. The user's own project, Luminance, may be
   named.

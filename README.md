@@ -10,20 +10,20 @@ ESP32 firmware for an addressable LED strip under the steps and a motion sensor 
 the stairs. The light runs ahead of you in the direction you walk and goes dark behind you.
 
 [![ESP32](https://img.shields.io/badge/ESP32-classic%2C%204%20MB-31c469?logo=espressif&logoColor=white)](#hardware)
-[![PlatformIO](https://img.shields.io/badge/build-PlatformIO-31c469?logo=platformio&logoColor=white)](Scalium/platformio.ini)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-31c469?logo=cplusplus&logoColor=white)](Scalium/lib/stairs)
-[![Tests](https://img.shields.io/badge/tests-run%20on%20the%20PC-31c469)](Scalium/test)
+[![PlatformIO](https://img.shields.io/badge/build-PlatformIO-31c469?logo=platformio&logoColor=white)](src/Scalium/platformio.ini)
+[![C++17](https://img.shields.io/badge/C%2B%2B-17-31c469?logo=cplusplus&logoColor=white)](src/Scalium/lib/stairs)
+[![Tests](https://img.shields.io/badge/tests-run%20on%20the%20PC-31c469)](src/Scalium/test)
 [![LEDs](https://img.shields.io/badge/LEDs-WS2812B-31c469)](#hardware)
-[![FastLED](https://img.shields.io/badge/driver-FastLED-31c469)](Scalium/src/led_output.cpp)
+[![FastLED](https://img.shields.io/badge/driver-FastLED-31c469)](src/Scalium/src/led_output.cpp)
 [![Page](https://img.shields.io/badge/page-English%20%7C%20Ukrainian-31c469)](#features)
-[![WLED app](https://img.shields.io/badge/works%20with-WLED%20app-31c469)](Scalium/README.md#the-wled-phone-app)
+[![WLED app](https://img.shields.io/badge/works%20with-WLED%20app-31c469)](src/Scalium/README.md#the-wled-phone-app)
 
 [Features](#features) •
 [How it works](#how-it-works) •
 [Hardware](#hardware) •
 [Getting started](#getting-started) •
 [Repository](#repository-layout) •
-[Full documentation](Scalium/README.md)
+[Full documentation](src/Scalium/README.md)
 
 </div>
 
@@ -86,7 +86,7 @@ later (`#` lit, `+` and `-` fading, `.` dark; printed by the tests):
 ```
 
 Each step opens from its middle towards its two ends, like a pool of light. Every case that is
-not a plain walk is described in [How it decides](Scalium/README.md#how-it-decides).
+not a plain walk is described in [How it decides](src/Scalium/README.md#how-it-decides).
 
 ### Christmas mode
 
@@ -97,7 +97,7 @@ not a plain walk is described in [How it decides](Scalium/README.md#how-it-decid
 Twelve looks adapted from the SmartChristmasTree sketch in
 [Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree),
 slowed down and made seamless for stairs. Each tile above is the whole staircase, one row per
-step. See [Christmas mode](Scalium/README.md#christmas-mode).
+step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
 
 ## Hardware
 
@@ -113,7 +113,7 @@ step. See [Christmas mode](Scalium/README.md#christmas-mode).
 Motion sensors such as HC-SR501 or AM312 connect directly: signal to the GPIO, GND to GND.
 The pins above are the defaults; other pins and another power supply are chosen on the page,
 under **Wiring and power**. The number of steps and LEDs per step are in
-[`Scalium/include/config.h`](Scalium/include/config.h).
+[`src/Scalium/include/config.h`](src/Scalium/include/config.h).
 
 ## Getting started
 
@@ -121,7 +121,7 @@ You need git and Python 3; everything else is downloaded and pinned by the build
 
 ```sh
 git clone https://github.com/BohdanRomaniuk/Scalium.git
-cd Scalium/Scalium
+cd Scalium/src/Scalium
 python build.py --test --upload        # run the tests, build, flash over USB
 ```
 
@@ -138,27 +138,27 @@ Later updates go over Wi-Fi:
 python build.py --ota scalium.local
 ```
 
-The [firmware README](Scalium/README.md) covers every setting, placing and tuning the sensors,
+The [firmware README](src/Scalium/README.md) covers every setting, placing and tuning the sensors,
 the USB log, the API and troubleshooting.
 
 ## Repository layout
 
 | Folder | |
 |---|---|
-| [`Scalium/`](Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
-| [`wled/`](wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
+| [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
+| [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
 | [`docs/`](docs) | The logo and the pictures in this README. |
 | [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |
 
 Both firmwares use the same wiring and the same flash layout. Either can be installed over the
 other, by USB or over Wi-Fi, without touching a wire, and neither disturbs the other's
-settings. Each folder has its own `build.py` and a README with everything needed to set up a
-new device from scratch.
+settings. Each firmware folder has its own `build.py` and a README with everything needed to
+set up a new device from scratch.
 
 ## Development
 
 ```sh
-cd Scalium
+cd src/Scalium
 python build.py --test                 # the tests, about 20 s, no hardware needed
 python build.py --monitor              # what the controller reports over USB
 ```
@@ -170,7 +170,7 @@ firmware.
 ## Acknowledgements
 
 - [WLED](https://github.com/wled/WLED): the sunrise calculation the night mode matches, and the
-  base of the `wled/` build.
+  base of the `src/wled/` build.
 - [FastLED](https://github.com/FastLED/FastLED): drives the LED strip, and its palettes, with the
   SmartChristmasTree sketch in [Luminance](https://github.com/BohdanRomaniuk/Luminance), are the
   origin of the Christmas looks.

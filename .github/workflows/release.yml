@@ -1,0 +1,113 @@
+# Publishes a GitHub release, only when started by hand: the tests run, the firmware is
+# built, and Scalium_<version>.bin and Scalium_<version>_full.bin are attached to release
+# v<version>, the version in version.txt. A version that already has a release is left alone.
+#
+# To start it, push a tag for the version in version.txt:
+#     git tag v1.5.2 && git push origin v1.5.2
+# or press "Run workflow" on the Actions page (GitHub offers that button only for workflows
+# on the default branch).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # all tags, for the list of changes
+
+      - name: Read the version
+        id: version
+        run: |
+          version=$(tr -d '[:space:]' < version.txt)
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error file=version.txt::expected a version like 1.2.3, found '$version'"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version.txt ($version): tag v$version instead"
+            exit 1
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::notice::v$version is already released; nothing to do"
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.version.outputs.new == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/Scalium/requirements.txt
+
+      - name: Cache PlatformIO packages
+        if: steps.version.outputs.new == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('src/Scalium/platformio.ini', 'src/Scalium/requirements.txt') }}
+
+      - name: Tests on the PC, then the ESP32 build
+        if: steps.version.outputs.new == 'true'
+        working-directory: src/Scalium
+        run: python build.py --test
+
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          previous=$(git describe --tags --abbrev=0 --match 'v*' --exclude "v$VERSION" 2>/dev/null || true)
+          if [ -n "$previous" ]; then
+            changes=$(git log --format='- %s' "$previous..HEAD")
+            since="Since $previous"
+          else
+            changes=$(git log --format='- %s' --grep='^Scalium [0-9]')
+            since="Versions so far"
+          fi
+          cat > notes.md <<NOTES
+          Staircase lighting for an ESP32. Everything about it: [README](https://github.com/$GITHUB_REPOSITORY/blob/v$VERSION/src/Scalium/README.md).
+
+          ## Files
+
+          | File | Use it to |
+          |---|---|
+          | \`Scalium_$VERSION.bin\` | update a controller over Wi-Fi |
+          | \`Scalium_${VERSION}_full.bin\` | install on a new board over USB, at address \`0x0\` |
+
+          ## Install
+
+          - **Runs Scalium:** on its page, **System > New firmware**, choose \`Scalium_$VERSION.bin\`.
+          - **Runs WLED:** in WLED, **Config > Security & Updates > Update WLED**, tick **Ignore firmware validation**, choose \`Scalium_$VERSION.bin\`. Going back to WLED stays possible.
+          - **New board, on USB:** \`esptool.py --chip esp32 write_flash 0x0 Scalium_${VERSION}_full.bin\`, or Espressif's [web flasher](https://espressif.github.io/esptool-js/) with address \`0x0\`. Then join the Wi-Fi **Scalium-Setup** with a phone to set it up.
+
+          ## Changes
+
+          $since:
+
+          $changes
+          NOTES
+          gh release create "v$VERSION" \
+            "src/Scalium/firmware/Scalium_$VERSION.bin" \
+            "src/Scalium/firmware/Scalium_${VERSION}_full.bin" \
+            --target "$GITHUB_SHA" \
+            --title "Scalium $VERSION" \
+            --notes-file notes.md

@@ -1,0 +1,10 @@
+{
+  "name": "stairs",
+  "version": "1.0.0",
+  "description": "Staircase lighting logic: sensor filtering, walk tracking, sunrise and sunset, effects and rendering. Plain C++ with no hardware dependencies, so it also builds and runs on a PC for the tests.",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "flags": ["-Wall", "-Wextra"]
+  }
+}

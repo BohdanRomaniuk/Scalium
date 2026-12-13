@@ -1,0 +1,13 @@
+# Flash layout for a 4 MB ESP32: two firmware slots (needed for updates over Wi-Fi) and a
+# data area. Scalium keeps its settings in "nvs" and never touches "spiffs".
+#
+# The layout is identical to the one the WLED build in ../wled uses. That is on purpose:
+# WLED keeps its settings and presets in "spiffs", so flashing Scalium over WLED leaves
+# them in place, and flashing WLED back later brings the old setup back as it was.
+#
+# Name,   Type, SubType, Offset,   Size,     Flags
+nvs,      data, nvs,     0x9000,   0x5000,
+otadata,  data, ota,     0xe000,   0x2000,
+app0,     app,  ota_0,   0x10000,  0x180000,
+app1,     app,  ota_1,   0x190000, 0x180000,
+spiffs,   data, spiffs,  0x310000, 0xF0000,

@@ -1,0 +1,45 @@
+# Runs the tests and builds the firmware for every pull request.
+name: Check
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-and-build:
+    name: Tests and ESP32 build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/Scalium
+    steps:
+      - uses: actions/checkout@v4  # the WLED submodule is not needed
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: src/Scalium/requirements.txt
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('src/Scalium/platformio.ini', 'src/Scalium/requirements.txt') }}
+
+      - name: Tests on the PC, then the ESP32 build
+        run: python build.py --test
+
+      - name: Keep the firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware
+          path: src/Scalium/firmware/*.bin
+          if-no-files-found: error

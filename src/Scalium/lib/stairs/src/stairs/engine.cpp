@@ -361,6 +361,8 @@ void Engine::drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb)
 
 EngineState Engine::state(uint32_t nowMs) const {
   EngineState state;
+  state.steps = config_.layout.steps;
+  state.leds = config_.layout.leds;
   state.phase = walk_.phase();
   state.direction = walk_.direction();
   state.occupants = walk_.occupants();

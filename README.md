@@ -112,9 +112,9 @@ step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
 | Power supply | 5 V, 3 A |
 
 Motion sensors such as HC-SR501 or AM312 connect directly: signal to the GPIO, GND to GND.
-The pins above are the defaults; other pins and another power supply are chosen on the page,
-under **Wiring and power**. The number of steps and LEDs per step are in
-[`src/Scalium/include/config.h`](src/Scalium/include/config.h).
+The pins and the staircase above are the defaults. Other pins, another power supply, and
+another number of steps or LEDs per step (up to 32 steps and 1000 LEDs) are chosen on the
+page, under **Wiring and power**.
 
 ## Getting started
 

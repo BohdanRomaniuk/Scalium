@@ -67,11 +67,11 @@ uint32_t changedAtMs = 0;
 uint8_t toByte(float value) { return value <= 0.0f ? 0 : value >= 255.0f ? 255 : uint8_t(lroundf(value)); }
 
 // The colour of the look shown now, from the middle of the middle step.
-void lookColour(const stairs::Settings& settings, stairs::EffectId effect, Light& light) {
+void lookColour(const stairs::Settings& settings, uint8_t steps, stairs::EffectId effect, Light& light) {
   stairs::FrameInfo frame;
-  frame.steps = config::kSteps;
+  frame.steps = steps;
   frame.warmth = float(settings.get(stairs::Setting::Warmth)) / 100.0f;
-  const stairs::Color c = stairs::effectColor(effect, frame, config::kSteps / 2, 0.0f);
+  const stairs::Color c = stairs::effectColor(effect, frame, steps / 2, 0.0f);
   light.r = toByte(c.r);
   light.g = toByte(c.g);
   light.b = toByte(c.b);
@@ -88,7 +88,7 @@ Light currentLight() {
   Light light;
   light.on = settings.mode() != stairs::Mode::Off;
   light.bri = wled::briFromPercent(settings.get(brightnessSetting(status)));
-  lookColour(settings, status.engine.effect, light);
+  lookColour(settings, status.engine.steps, status.engine.effect, light);
   return light;
 }
 
@@ -106,6 +106,7 @@ String macHex() {
 }
 
 void addState(Json& json, const Light& light, const char* key) {
+  const uint32_t leds = shared.status().engine.leds;
   json.object(key);
   json.add("on", light.on);
   json.add("bri", uint32_t(light.bri));
@@ -117,8 +118,8 @@ void addState(Json& json, const Light& light, const char* key) {
   json.object();
   json.add("id", uint32_t(0));
   json.add("start", uint32_t(0));
-  json.add("stop", uint32_t(config::kLedCount));
-  json.add("len", uint32_t(config::kLedCount));
+  json.add("stop", leds);
+  json.add("len", leds);
   json.add("on", light.on);
   json.add("bri", uint32_t(255));
   json.array("col");
@@ -153,7 +154,7 @@ void addInfo(Json& json, const char* key) {
   // the app never offers to put WLED on the stairs.
   json.add("opt", uint32_t(0));
   json.object("leds");
-  json.add("count", uint32_t(config::kLedCount));
+  json.add("count", uint32_t(status.engine.leds));
   json.add("pwr", int32_t(status.engine.currentMa + 0.5f));
   json.add("maxpwr", shared.settings().get(stairs::Setting::SupplyMa));
   json.add("fps", uint32_t(1000 / config::kFrameMs));

@@ -4,8 +4,8 @@
 
 #include <cstring>
 
-#include "config.h"
 #include "stairs/pins.h"
+#include "stairs/shape.h"
 
 namespace led {
 
@@ -14,7 +14,9 @@ namespace {
 // The picture as FastLED holds it. CRGB is three bytes in red, green, blue order, the same
 // layout the engine draws in, so a picture is copied over as it is.
 static_assert(sizeof(CRGB) == 3, "CRGB must be 3 bytes: red, green, blue");
-CRGB leds[config::kLedCount];
+// Room for the longest strip; only the first `ledCount` are sent.
+CRGB leds[stairs::kMaxLeds];
+uint16_t ledCount = 0;
 
 // FastLED takes the pin as a template argument, fixed when the firmware is built. So the
 // firmware carries one set-up for every pin the page offers (stairs/pins.h) and picks one
@@ -23,7 +25,7 @@ bool addLedsOn(uint8_t pin) {
   switch (pin) {
 #define SCALIUM_ADD_LEDS(p) \
   case p:                   \
-    FastLED.addLeds<WS2812B, p, GRB>(leds, config::kLedCount); \
+    FastLED.addLeds<WS2812B, p, GRB>(leds, ledCount); \
     return true;
     STAIRS_LED_PINS(SCALIUM_ADD_LEDS)
 #undef SCALIUM_ADD_LEDS
@@ -33,7 +35,8 @@ bool addLedsOn(uint8_t pin) {
 
 }  // namespace
 
-void begin(uint8_t pin) {
+void begin(uint8_t pin, uint16_t count) {
+  ledCount = count < stairs::kMaxLeds ? count : stairs::kMaxLeds;
   // WS2812B, colours sent in green-red-blue order. FastLED sends the signal with the
   // ESP32's RMT peripheral, its standard output on this chip. If the strip ever flickers
   // or shows wrong colours, the other output method is FastLED's I2S engine, which sends
@@ -54,7 +57,7 @@ void begin(uint8_t pin) {
 }
 
 void show(const uint8_t* rgb) {
-  std::memcpy(leds, rgb, sizeof(leds));
+  std::memcpy(leds, rgb, size_t(ledCount) * sizeof(CRGB));
   FastLED.show();
 }
 

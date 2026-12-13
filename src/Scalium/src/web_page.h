@@ -164,7 +164,7 @@ button:active{background:#245a3d}
 <section>
 <h2 data-t>Wiring and power</h2>
 <div id="wiring"></div>
-<p class="dim" data-t>GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. A new LED pin restarts the controller. Pins 34–39 have no pull-down.</p>
+<p class="dim" data-t>GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. Pins 34–39 have no pull-down. Changing the LED pin, steps or LEDs restarts the controller.</p>
 <p class="dim" data-t>Power supply: its rating in mA. Brightness is held within it.</p>
 </section>
 
@@ -220,7 +220,7 @@ const UK = {
   'Nothing yet. Walk the stairs, or press a button above.': 'Поки що нічого. Пройдіть сходами або натисніть кнопку вище.',
   'Sensor signals and decisions, newest first.': 'Сигнали датчиків і рішення, найновіші зверху.',
   'Wiring and power': 'Підключення та живлення',
-  'GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. A new LED pin restarts the controller. Pins 34–39 have no pull-down.': 'Номери GPIO, як на платі: D19 = 19, RX2 = 16, TX2 = 17. Зміна піна стрічки перезапускає контролер. Піни 34–39 без підтяжки до землі.',
+  'GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. Pins 34–39 have no pull-down. Changing the LED pin, steps or LEDs restarts the controller.': 'Номери GPIO, як на платі: D19 = 19, RX2 = 16, TX2 = 17. Піни 34–39 без підтяжки до землі. Зміна піна стрічки, сходинок чи світлодіодів перезапускає контролер.',
   'Power supply: its rating in mA. Brightness is held within it.': 'Блок живлення: його номінальний струм у мА. Яскравість не перевищить цю межу.',
   'Network': 'Мережа',
   'Press "Search" for a list': 'Натисніть «Пошук», щоб побачити список',
@@ -269,6 +269,8 @@ const UK = {
   'Sensor at the last step': 'Датчик біля останньої сходинки',
   'Sensor under the stairs': 'Датчик під сходами',
   'Power supply': 'Блок живлення',
+  'Steps': 'Сходинок',
+  'LEDs per step': 'Світлодіодів на сходинці',
   'ms': 'мс', 's': 'с', 'min': 'хв', 'mA': 'мА',
   'All steps show the Christmas looks in turn; walking makes no difference. The same start and end: all day.':
     'Усі сходинки по черзі показують різдвяні ефекти; рух не враховується. Однаковий час початку й кінця — увесь день.',
@@ -367,6 +369,7 @@ const UK = {
   'Saved': 'Збережено',
   'Triggered': 'Спрацювання імітовано',
   'Saved. Restarting with the LED strip on GPIO {0}...': 'Збережено. Перезапуск зі стрічкою на GPIO {0}…',
+  'Saved. Restarting with {0} steps of {1} LEDs...': 'Збережено. Перезапуск: сходинок {0}, світлодіодів на кожній {1}…',
   'Enter the network name': 'Введіть назву мережі',
   'A Wi-Fi password has at least 8 characters': 'Пароль Wi-Fi має містити щонайменше 8 символів',
   'Saved. Restarting and connecting...': 'Збережено. Перезапуск і підключення…',
@@ -391,6 +394,7 @@ const UK = {
   'the sensor at the first step': 'датчика біля першої сходинки',
   'the sensor at the last step': 'датчика біля останньої сходинки',
   'the sensor under the stairs': 'датчика під сходами',
+  'Too many LEDs: {0} × {1} = {2}, at most {3}.': 'Забагато світлодіодів: {0} × {1} = {2}, можна щонайбільше {3}.',
 };
 
 const LANGS = ['en', 'uk'];
@@ -419,6 +423,8 @@ function serverText(text) {
   if (m) return t('GPIO {0} cannot be used for both {1} and {2}.', m[1], t(m[2]), t(m[3]));
   m = /^GPIO (\d+) cannot be used for (.+)\.$/.exec(text);
   if (m) return t('GPIO {0} cannot be used for {1}.', m[1], t(m[2]));
+  m = /^Too many LEDs: (\d+) x (\d+) = (\d+), at most (\d+)\.$/.exec(text);
+  if (m) return t('Too many LEDs: {0} × {1} = {2}, at most {3}.', ...m.slice(1));
   m = /^Not understood: (.*)$/.exec(text);
   if (m) return t('Not understood: {0}', m[1]);
   return t(text);
@@ -474,6 +480,8 @@ const FIELDS = [
   ['sun', 'lonE4', 'Longitude', 'degrees'],
   ['sun', 'sunsetShift', 'Start after sunset', 'number', 'min'],
   ['sun', 'sunriseShift', 'End after sunrise', 'number', 'min'],
+  ['wiring', 'steps', 'Steps', 'number'],
+  ['wiring', 'ledsPerStep', 'LEDs per step', 'number'],
   ['wiring', 'pinLed', 'LED strip', 'pin', 'ledPins'],
   ['wiring', 'supplyMa', 'Power supply', 'number', 'mA', 100],
   ['wiring', 'pinFirst', 'Sensor at the first step', 'pin', 'sensorPins'],
@@ -485,7 +493,7 @@ const FIELDS = [
 // which must come right after it in FIELDS.
 const PAIRS = {brightness: 'warmth', onStepMs: 'offStepMs', exitDelayMs: 'idleTimeoutS', underSteps: 'underTimeS',
   xmasStart: 'xmasEnd', xmasEveryS: 'xmasBright', latE4: 'lonE4', sunsetShift: 'sunriseShift',
-  pinLed: 'supplyMa', pinFirst: 'pinLast'};
+  steps: 'ledsPerStep', pinLed: 'supplyMa', pinFirst: 'pinLast'};
 const PARTNERS = new Set(Object.values(PAIRS));
 
 // Times of day are kept as minutes after midnight.
@@ -558,7 +566,8 @@ function buildSettings(data) {
       if (!Number.isFinite(value)) return;
       post('/api/settings', {[key]: value}).then(r => {
         fillSettings(r || lastSettings);  // refused: back to what the controller has
-        if (r && r.restarting) toast(t('Saved. Restarting with the LED strip on GPIO {0}...', r.values.pinLed));
+        if (r && r.restarting) toast(key === 'pinLed' ? t('Saved. Restarting with the LED strip on GPIO {0}...', r.values.pinLed) :
+          t('Saved. Restarting with {0} steps of {1} LEDs...', r.values.steps, r.values.ledsPerStep));
       });
     };
     if (kind === 'range') input.oninput = () => $('u_' + key).textContent = input.value + ' %';

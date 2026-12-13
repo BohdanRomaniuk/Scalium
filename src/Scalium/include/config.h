@@ -25,9 +25,8 @@ constexpr int8_t kPinSetupButton = 0;    // "BOOT" button on the board; -1 if th
 
 // ---- Staircase ----
 
-constexpr uint8_t kSteps = 14;
-constexpr uint8_t kLedsPerStep = 36;
-constexpr uint16_t kLedCount = kSteps * kLedsPerStep;  // 504
+// The number of steps and of LEDs on each are settings, chosen on the page under "Wiring and
+// power" (14 steps of 36 LEDs to begin with); see lib/stairs/src/stairs/shape.h.
 
 // The strip starts at the bottom step, so the last step is the top of the stairs. The
 // sensor under the stairs lights the top steps, the ones over the space below.

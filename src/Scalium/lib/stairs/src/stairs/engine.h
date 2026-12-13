@@ -80,6 +80,8 @@ constexpr uint8_t kMaxEventRecords = 24;
 
 // What the engine is doing, for display.
 struct EngineState {
+  uint8_t steps = 0;        // the staircase the engine was set up for
+  uint16_t leds = 0;
   Phase phase = Phase::Idle;
   int8_t direction = 1;
   uint8_t occupants = 0;

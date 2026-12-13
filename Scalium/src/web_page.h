@@ -94,7 +94,7 @@ button:active{background:#245a3d}
 
 <section id="wifiFirst" hidden>
 <h2 data-t>Connect to your Wi-Fi</h2>
-<p data-t>The controller needs your home Wi-Fi to know the time, and with it sunrise and sunset. Until then it lights the stairs at any hour.</p>
+<p data-t>Needed for the time, sunrise and sunset. Until then the stairs react at any hour.</p>
 </section>
 
 <section>
@@ -122,24 +122,24 @@ button:active{background:#245a3d}
 <section>
 <h2 data-t>Under the stairs</h2>
 <div id="under"></div>
-<p class="dim" data-t>A third motion sensor, watching the space under the stairs. When it sees somebody, the top steps light up, at the same hours as the stairs react to walking. They go dark once it has seen nobody for the time set here.</p>
+<p class="dim" data-t>Lights the top steps while someone is under the stairs, at the same hours as walking.</p>
 </section>
 
 <section>
 <h2 data-t>Christmas</h2>
 <div id="xmas"></div>
-<p class="dim" id="xmasNote"></p>
+<p class="dim" data-t>All steps show the Christmas looks in turn; walking makes no difference. The same start and end: all day.</p>
 </section>
 
 <section>
 <h2 data-t>Night</h2>
 <div id="sun"></div>
-<p class="dim" data-t>Lviv is 49.84, 24.03. A negative number of minutes means before instead of after.</p>
+<p class="dim" data-t>Negative minutes mean before.</p>
 </section>
 
 <section>
 <h2 data-t>Try it</h2>
-<p class="dim" data-t>Each button acts as if that sensor had just seen someone. Press one, then the other, to play a whole walk. Works by day as well.</p>
+<p class="dim" data-t>Acts as if the sensor saw someone. Works by day too.</p>
 <div class="row">
 <button data-t onclick="trigger('first')">Sensor at the first step</button>
 <button data-t onclick="trigger('last')">Sensor at the last step</button>
@@ -151,14 +151,14 @@ button:active{background:#245a3d}
 <h2 data-t>What happened</h2>
 <p class="dim" id="noEvents" data-t>Nothing yet. Walk the stairs, or press a button above.</p>
 <div id="events"></div>
-<p class="dim" data-t>What the sensors reported and what was decided, newest first. Worth a look after a walk that did not go as expected.</p>
+<p class="dim" data-t>Sensor signals and decisions, newest first.</p>
 </section>
 
 <section>
 <h2 data-t>Wiring and power</h2>
 <div id="wiring"></div>
-<p class="dim" data-t>The GPIO number each wire is connected to, as printed on the board: D19 is GPIO 19, RX2 is 16, TX2 is 17. Sensors move to a new pin at once; for a new LED strip pin the controller restarts by itself. Pins 34, 35, 36 (VP) and 39 (VN) have no pull-down: a sensor there must stay connected. Pins the board needs for starting up, for its flash memory and for the USB cable are not offered.</p>
-<p class="dim" data-t>Power supply: what the 5 V supply may deliver to the strip and the controller together. Whenever a picture would need more, it is dimmed to stay within this, counting 55 mA for an LED at full white. Set it to the supply's rating, or lower to keep it cool; a higher number than the supply and its wires can carry makes it overheat or the controller restart.</p>
+<p class="dim" data-t>GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. A new LED pin restarts the controller. Pins 34–39 have no pull-down.</p>
+<p class="dim" data-t>Power supply: its rating in mA. Brightness is held within it.</p>
 </section>
 
 <section id="wifi">
@@ -195,8 +195,7 @@ const UK = {
   'Sunset': 'Захід сонця',
   'Language': 'Мова',
   'Connect to your Wi-Fi': 'Підключіть контролер до Wi-Fi',
-  'The controller needs your home Wi-Fi to know the time, and with it sunrise and sunset. Until then it lights the stairs at any hour.':
-    'Контролеру потрібна домашня мережа Wi-Fi, щоб знати точний час, а з ним — схід і захід сонця. Доти він вмикає підсвічування в будь-яку годину.',
+  'Needed for the time, sunrise and sunset. Until then the stairs react at any hour.': 'Потрібна для точного часу, сходу й заходу сонця. Доти сходи реагують у будь-яку годину.',
   'Now': 'Зараз',
   'Connecting...': 'З’єднання…',
   'first step': 'перша сходинка',
@@ -204,24 +203,18 @@ const UK = {
   'Light': 'Світло',
   'Walking': 'Рух сходами',
   'Under the stairs': 'Під сходами',
-  'A third motion sensor, watching the space under the stairs. When it sees somebody, the top steps light up, at the same hours as the stairs react to walking. They go dark once it has seen nobody for the time set here.':
-    'Третій датчик руху стежить за простором під сходами. Коли він когось помічає, вмикаються верхні сходинки — у ті самі години, коли сходи реагують на рух. Вони гаснуть, щойно датчик нікого не бачить упродовж заданого тут часу.',
+  'Lights the top steps while someone is under the stairs, at the same hours as walking.': 'Вмикає верхні сходинки, поки хтось під сходами, у ті самі години, що й рух сходами.',
   'Christmas': 'Різдво',
   'Night': 'Ніч',
-  'Lviv is 49.84, 24.03. A negative number of minutes means before instead of after.':
-    'Координати Львова: 49.84, 24.03. Від’ємна кількість хвилин означає «раніше» замість «пізніше».',
+  'Negative minutes mean before.': 'Від’ємні хвилини — раніше.',
   'Try it': 'Перевірка',
-  'Each button acts as if that sensor had just seen someone. Press one, then the other, to play a whole walk. Works by day as well.':
-    'Кожна кнопка діє так, ніби відповідний датчик щойно когось помітив. Натисніть одну, а потім іншу, щоб відтворити весь прохід. Працює й удень.',
+  'Acts as if the sensor saw someone. Works by day too.': 'Імітує спрацювання датчика. Працює й удень.',
   'What happened': 'Журнал подій',
   'Nothing yet. Walk the stairs, or press a button above.': 'Поки що нічого. Пройдіть сходами або натисніть кнопку вище.',
-  'What the sensors reported and what was decided, newest first. Worth a look after a walk that did not go as expected.':
-    'Що повідомили датчики і яке рішення ухвалив контролер, найновіші події зверху. Варто переглянути, якщо прохід відбувся не так, як очікувалося.',
+  'Sensor signals and decisions, newest first.': 'Сигнали датчиків і рішення, найновіші зверху.',
   'Wiring and power': 'Підключення та живлення',
-  'The GPIO number each wire is connected to, as printed on the board: D19 is GPIO 19, RX2 is 16, TX2 is 17. Sensors move to a new pin at once; for a new LED strip pin the controller restarts by itself. Pins 34, 35, 36 (VP) and 39 (VN) have no pull-down: a sensor there must stay connected. Pins the board needs for starting up, for its flash memory and for the USB cable are not offered.':
-    'Номер GPIO, до якого під’єднано кожен провід, як позначено на платі: D19 — це GPIO 19, RX2 — 16, TX2 — 17. Датчики переходять на новий пін одразу; після зміни піна світлодіодної стрічки контролер перезапускається автоматично. Піни 34, 35, 36 (VP) і 39 (VN) не мають внутрішньої підтяжки до землі, тож датчик на них має бути під’єднаний постійно. Піни, потрібні платі для запуску, флеш-пам’яті та USB-кабелю, не пропонуються.',
-  'Power supply: what the 5 V supply may deliver to the strip and the controller together. Whenever a picture would need more, it is dimmed to stay within this, counting 55 mA for an LED at full white. Set it to the supply\'s rating, or lower to keep it cool; a higher number than the supply and its wires can carry makes it overheat or the controller restart.':
-    'Блок живлення: струм, який блок живлення 5 В може віддати стрічці й контролеру разом. Якщо зображенню потрібно більше, яскравість зменшується, щоб не перевищити цю межу, з розрахунку 55 мА на світлодіод при повному білому. Вкажіть номінальний струм блока живлення або менше, щоб він менше нагрівався; значення, більше за те, що витримують блок живлення та проводи, призведе до перегріву або перезапуску контролера.',
+  'GPIO numbers as on the board: D19 = 19, RX2 = 16, TX2 = 17. A new LED pin restarts the controller. Pins 34–39 have no pull-down.': 'Номери GPIO, як на платі: D19 = 19, RX2 = 16, TX2 = 17. Зміна піна стрічки перезапускає контролер. Піни 34–39 без підтяжки до землі.',
+  'Power supply: its rating in mA. Brightness is held within it.': 'Блок живлення: його номінальний струм у мА. Яскравість не перевищить цю межу.',
   'Network': 'Мережа',
   'Press "Search" for a list': 'Натисніть «Пошук», щоб побачити список',
   'Network name': 'Назва мережі',
@@ -268,8 +261,8 @@ const UK = {
   'Sensor under the stairs': 'Датчик під сходами',
   'Power supply': 'Блок живлення',
   'ms': 'мс', 's': 'с', 'min': 'хв', 'steps': 'сходинок', 'mA': 'мА',
-  'Every day between these two times (local time) all steps are lit with the Christmas looks, one after another: {0}. Walking makes no difference then; outside these hours the stairs work as usual. The same two times mean all day. With "Start at sunset" they begin at the real sunset of each day, the one in the header (the night shifts below do not move it).':
-    'Щодня між цими двома моментами (за місцевим часом) усі сходинки світяться різдвяними ефектами по черзі: {0}. У цей час рух не має значення; поза цими годинами сходи працюють як зазвичай. Однаковий час початку й кінця означає «увесь день». З опцією «Починати із заходом сонця» різдвяні години починаються з фактичного заходу сонця кожного дня — того, що вказано вгорі сторінки (зсуви ночі нижче на нього не впливають).',
+  'All steps show the Christmas looks in turn; walking makes no difference. The same start and end: all day.':
+    'Усі сходинки по черзі показують різдвяні ефекти; рух не враховується. Однаковий час початку й кінця — увесь день.',
 
   // looks
   'Warm white': 'Теплий білий', 'Candlelight': 'Світло свічки', 'Embers': 'Жарини', 'Golden tide': 'Золотий приплив',
@@ -568,10 +561,6 @@ function fillSettings(data) {
   }
   $('tryUnder').hidden = !values.under;
   $('f_xmasStart').disabled = !!values.xmasSunset;  // the controller works the start out itself
-  if (data.christmasLooks) $('xmasNote').textContent = t('Every day between these two times (local time) all steps are lit with ' +
-    'the Christmas looks, one after another: {0}. Walking makes no difference then; outside these hours the stairs work ' +
-    'as usual. The same two times mean all day. With "Start at sunset" they begin at the real sunset of each day, the ' +
-    'one in the header (the night shifts below do not move it).', data.christmasLooks.map(name => t(name)).join(', '));
 }
 
 // ---- status ----

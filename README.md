@@ -15,6 +15,8 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 [![Tests](https://img.shields.io/badge/tests-run%20on%20the%20PC-31c469)](Scalium/test)
 [![LEDs](https://img.shields.io/badge/LEDs-WS2812B-31c469)](#hardware)
 [![FastLED](https://img.shields.io/badge/driver-FastLED-31c469)](Scalium/src/led_output.cpp)
+[![Page](https://img.shields.io/badge/page-English%20%7C%20Ukrainian-31c469)](#features)
+[![WLED app](https://img.shields.io/badge/works%20with-WLED%20app-31c469)](Scalium/README.md#the-wled-phone-app)
 
 [Features](#features) •
 [How it works](#how-it-works) •
@@ -28,9 +30,10 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 <br>
 
 <p align="center">
-  <img src="docs/web-page.png" width="560" alt="The Scalium web page: the stairs lit during a walk, the location with today's sunrise and sunset, and the light settings">
+  <img src="docs/web-page.png" width="420" alt="The Scalium web page in English: the stairs lit during a walk, the location with today's sunrise and sunset, the light and walking settings">
   <br>
-  <sub>The controller's own web page, during a walk. Everything is set up and watched from here.</sub>
+  <sub>The controller's own web page, during a walk. Everything is set up and watched from here.<br>
+  <b>EN / UA</b> at the top switches the whole page between English and Ukrainian.</sub>
 </p>
 
 ## Features
@@ -53,8 +56,10 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 - **Wiring on the page.** The pins of the LED strip and of all three sensors are chosen on the
   page; only pins that are safe to use are offered.
 - **One web page for everything.** Settings, a live view of every step and sensor, a list of
-  what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi. In English and
-  Ukrainian, switched with one tap.
+  what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi. Compact on a phone,
+  with related settings side by side.
+- **English and Ukrainian.** The page speaks both and switches at once with **EN / UA**; on the
+  first visit it follows the phone's language.
 - **In the WLED app.** The stairs show up in the WLED phone app (Android and iOS) next to your
   other lights, with an on/off switch and a brightness slider; tapping them opens this page.
 - **Safe updates.** New firmware goes to the spare half of the flash; after three crashes in a
@@ -122,9 +127,10 @@ python build.py --test --upload        # run the tests, build, flash over USB
 
 1. The controller opens its own Wi-Fi, **Scalium-Setup**. Join it with a phone; the page opens
    by itself, or go to <http://192.168.4.1>.
-2. Under **Wi-Fi**, choose your network and enter its password. The controller restarts and
-   joins it.
-3. Open <http://scalium.local>. Outside Lviv, enter your latitude and longitude.
+2. Under **Wi-Fi**, choose your network, enter its password and press **Connect**. The
+   controller restarts and joins it.
+3. Open <http://scalium.local>. Outside Lviv, enter your latitude and longitude under **Night**.
+   Wired differently, or a different power supply? Set it under **Wiring and power**.
 
 Later updates go over Wi-Fi:
 
@@ -142,6 +148,7 @@ the USB log, the API and troubleshooting.
 | [`Scalium/`](Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
 | [`wled/`](wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
 | [`docs/`](docs) | The logo and the pictures in this README. |
+| [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |
 
 Both firmwares use the same wiring and the same flash layout. Either can be installed over the
 other, by USB or over Wi-Fi, without touching a wire, and neither disturbs the other's

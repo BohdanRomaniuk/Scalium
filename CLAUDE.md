@@ -11,10 +11,16 @@ about the firmware is in `src/Scalium/README.md`.
     power limit, settings, pins, WLED-app message parsing. Covered by tests in `test/`.
   - `src/` — the hardware side: `main.cpp` (lights task), `led_output.cpp` (FastLED),
     `network.cpp`, `web.cpp` (API), `web_page.h` (the whole page), `wled_app.cpp`.
-  - `include/config.h` — the staircase (steps, LEDs), fade times, names, `SCALIUM_VERSION`.
+  - `include/config.h` — the staircase (steps, LEDs), fade times, names.
+  - `extra_script.py` — part of the PlatformIO build: the version from `version.txt`, and the
+    full flash image (`firmware/Scalium_<version>_full.bin`, written at `0x0`).
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
   submodule.
 - `docs/` — logo and README pictures.
+- `version.txt` — the firmware version, the only place it is written.
+- `.github/workflows/` — `check.yml` runs the tests and the build for every pull request;
+  `release.yml` publishes release `v<version>` with both `.bin` files when `version.txt`
+  changes on `master` or `wled-staircase`.
 
 ## Commands
 
@@ -61,8 +67,9 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
 
 ## Working rules
 
-- Bump `SCALIUM_VERSION` in `include/config.h` for every firmware change. One commit per
-  version, message `Scalium X.Y.Z: <what changed>`, with the details in the body.
+- Bump `version.txt` for every firmware change. One commit per version, message
+  `Scalium X.Y.Z: <what changed>`, with the details in the body. Pushing it publishes a public
+  release, so push a new version only when the user asks.
 - After changing `src/web.cpp` or `src/web_page.h`, check the result on the device:
   - `/api/status` and `/api/settings` still parse as JSON;
   - the page script has no errors;

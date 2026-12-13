@@ -189,13 +189,18 @@ two sensors* on the page; no need to move wires.
 Requires git and Python 3.
 
 ```
-python build.py                           # build -> firmware/Scalium_<version>.bin
+python build.py                           # build -> firmware/Scalium_<version>.bin and _full.bin
 python build.py --test                    # run the tests on this computer first
 python build.py --upload                  # then flash over USB
 python build.py --ota <address>           # then install over Wi-Fi on a controller running Scalium
 python build.py --over-wled <address>     # then install over Wi-Fi on a controller running WLED
 python build.py --monitor                 # then show what the controller reports over USB (Ctrl+C ends it)
 ```
+
+`Scalium_<version>.bin` is for installing over Wi-Fi; `Scalium_<version>_full.bin` holds the
+bootloader and partition table as well, for a first install over USB at address `0x0`. The
+version is in `version.txt` at the root of the repository. Ready-made files for every version
+are on the [Releases](https://github.com/BohdanRomaniuk/Scalium/releases) page.
 
 Add `--port COM5` if serial-port auto-detection picks the wrong one. The first build creates
 `.venv/` and downloads the ESP32 toolchain under `~/.platformio` (shared with the WLED build).
@@ -440,6 +445,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | `test/` | The tests, run by `python build.py --test`. |
 | `partitions.csv` | Flash layout, identical to the WLED build's. |
 | `build.py`, `requirements.txt`, `platformio.ini` | The build, with every version pinned. |
+| `extra_script.py` | Part of the build: takes the version from `../../version.txt` and makes the full flash image. |
 
 The page talks to a small API that can be used from anywhere in the home network. The main
 calls (`src/web.cpp` lists them all):

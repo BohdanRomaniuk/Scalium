@@ -14,6 +14,7 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 [![C++17](https://img.shields.io/badge/C%2B%2B-17-31c469?logo=cplusplus&logoColor=white)](src/Scalium/lib/stairs)
 [![Tests](https://img.shields.io/badge/tests-run%20on%20the%20PC-31c469)](src/Scalium/test)
 [![LEDs](https://img.shields.io/badge/LEDs-WS2812B-31c469)](#hardware)
+[![Release](https://img.shields.io/github/v/release/BohdanRomaniuk/Scalium?color=31c469)](https://github.com/BohdanRomaniuk/Scalium/releases/latest)
 [![FastLED](https://img.shields.io/badge/driver-FastLED-31c469)](src/Scalium/src/led_output.cpp)
 [![Page](https://img.shields.io/badge/page-English%20%7C%20Ukrainian-31c469)](#features)
 [![WLED app](https://img.shields.io/badge/works%20with-WLED%20app-31c469)](src/Scalium/README.md#the-wled-phone-app)
@@ -117,7 +118,13 @@ under **Wiring and power**. The number of steps and LEDs per step are in
 
 ## Getting started
 
-You need git and Python 3; everything else is downloaded and pinned by the build.
+The quickest way: download `Scalium_<version>_full.bin` from the
+[latest release](https://github.com/BohdanRomaniuk/Scalium/releases/latest) and write it to the
+board at address `0x0`, with `esptool.py --chip esp32 write_flash 0x0 <file>` or Espressif's
+[web flasher](https://espressif.github.io/esptool-js/).
+
+To build it yourself, you need git and Python 3; everything else is downloaded and pinned by
+the build.
 
 ```sh
 git clone https://github.com/BohdanRomaniuk/Scalium.git
@@ -148,6 +155,8 @@ the USB log, the API and troubleshooting.
 | [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
 | [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
 | [`docs/`](docs) | The logo and the pictures in this README. |
+| [`version.txt`](version.txt) | The firmware version. Changing it publishes a release. |
+| [`.github/workflows/`](.github/workflows) | The pull request check and the release. |
 | [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |
 
 Both firmwares use the same wiring and the same flash layout. Either can be installed over the
@@ -166,6 +175,11 @@ python build.py --monitor              # what the controller reports over USB
 Every input of the build is pinned (PlatformIO and its packages in `requirements.txt`, the
 compiler, SDK and libraries in `platformio.ini`), so a build next year gives the same
 firmware.
+
+The version is written once, in [`version.txt`](version.txt). GitHub Actions run the tests and
+the build for every pull request ([`check.yml`](.github/workflows/check.yml)). When
+`version.txt` changes, they publish a release with both firmware files
+([`release.yml`](.github/workflows/release.yml)).
 
 ## Acknowledgements
 

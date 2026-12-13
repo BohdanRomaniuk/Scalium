@@ -2,7 +2,10 @@
 
 #include <cstdint>
 
-#define SCALIUM_VERSION "1.5.2"
+// SCALIUM_VERSION comes from version.txt in the repository root, through extra_script.py.
+#ifndef SCALIUM_VERSION
+#error "SCALIUM_VERSION is not set: build with PlatformIO, which reads version.txt"
+#endif
 
 // Everything that describes this particular staircase and controller board. Values the
 // user is expected to tune in daily use are not here: they are settings, changed on the

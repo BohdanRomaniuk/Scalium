@@ -28,7 +28,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 VENV = HERE / ".venv"  # private PlatformIO install, safe to delete
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-BUILT = HERE / ".pio" / "build" / "esp32" / "firmware.bin"
+BUILT = HERE / ".pio" / "build" / "esp32"
+VERSION_FILE = HERE.parent.parent / "version.txt"  # the firmware version, one place for it
 
 
 def run(*command, **kwargs):
@@ -57,8 +58,10 @@ def trust_windows_certificates(env):
 
 
 def version():
-    text = (HERE / "include" / "config.h").read_text(encoding="utf-8")
-    return re.search(r'#define SCALIUM_VERSION "([^"]+)"', text).group(1)
+    text = VERSION_FILE.read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"\d+\.\d+\.\d+", text):
+        sys.exit(f"{VERSION_FILE}: expected a version like 1.2.3, found {text!r}")
+    return text
 
 
 def send_firmware(url, firmware, file_field, fields=(), headers=None):
@@ -147,9 +150,12 @@ def main():
     run(*pio, "run", "--environment", "esp32", cwd=HERE, env=env)
 
     firmware = HERE / "firmware" / f"Scalium_{version()}.bin"
+    full = firmware.with_name(f"Scalium_{version()}_full.bin")
     firmware.parent.mkdir(exist_ok=True)
-    shutil.copy(BUILT, firmware)
+    shutil.copy(BUILT / "firmware.bin", firmware)
+    shutil.copy(BUILT / "firmware-full.bin", full)
     print(f"\nFirmware: {firmware} ({firmware.stat().st_size:,} bytes)")
+    print(f"For a first install over USB, at address 0: {full} ({full.stat().st_size:,} bytes)")
 
     if args.upload:
         port = ["--upload-port", args.port] if args.port else []

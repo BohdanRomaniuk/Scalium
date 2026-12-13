@@ -38,6 +38,7 @@ enum class Mode : uint8_t {
   X(UnderTimeoutS,   "underTimeS",   1,        600,     10) /* they go dark this long after its last movement */ \
   X(Christmas,       "xmas",         0,        1,       0)  /* 1: Christmas looks every day in the hours below */ \
   X(ChristmasStart,  "xmasStart",    0,        1439,    960)  /* minutes after midnight, local time: 16:00 */ \
+  X(ChristmasSunset, "xmasSunset",   0,        1,       0)  /* 1: start at today's sunset instead */ \
   X(ChristmasEnd,    "xmasEnd",      0,        1439,    1380) /* 23:00; equal to the start: all day */ \
   X(ChristmasEveryS, "xmasEveryS",   5,        3600,    20) /* seconds each Christmas look is shown */ \
   X(ChristmasBright, "xmasBright",   1,        100,     25) /* percent, for the Christmas looks */ \

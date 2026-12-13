@@ -96,6 +96,7 @@ struct EngineState {
   bool underLit = false;      // the steps above it are lit for somebody under the stairs
   bool christmas = false;     // within the Christmas hours
   int16_t localMinute = -1;   // local time as the engine last saw it, -1 if not known
+  int16_t christmasStart = -1;  // when the Christmas hours begin today, local minutes; -1 if not known
   bool armed = false;
   ArmReason reason = ArmReason::WaitingForClock;
   bool clockSet = false;
@@ -167,6 +168,9 @@ class Engine {
   SunState sun_;
   bool sunKnown_ = false;
   int16_t localMinute_ = -1;
+  int16_t sunsetMinute_ = -1;      // today's sunset in local minutes, for Christmas hours from sunset
+  bool sunsetMinuteDue_ = true;    // work it out again: new day, new place or new settings
+  int16_t christmasStart_ = -1;    // when the Christmas hours begin today
 
   // Somebody under the stairs, and when the sensor there last saw movement.
   bool underActive_ = false;

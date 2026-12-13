@@ -636,6 +636,30 @@ void test_christmas_ends_without_leaving_anyone_in_the_dark() {
   TEST_ASSERT_FALSE(isChristmasLook(rig.state().effect));
 }
 
+// "Start at sunset": the hours begin at the day's sunset, whatever start time is set.
+// Lviv, 8 December: sunset at about 16:22 on the local clock.
+void test_christmas_from_sunset() {
+  const int64_t sunset = sunTimes(2026, 12, 8, 49.84, 24.03).sunsetUtc;
+  const int64_t sunsetMinuteStart = sunset / 60 * 60;
+  const int64_t justBefore = sunsetMinuteStart - 60;
+  Rig rig(justBefore);
+  rig.settings.set(Setting::ChristmasSunset, 1);
+  withChristmas(rig, 18 * 60, 23 * 60);  // the 18:00 start is not used
+  rig.runUntil(30000);
+  TEST_ASSERT_FALSE(rig.state().christmas);
+  TEST_ASSERT_EQUAL(lvivMinute(sunset), rig.state().christmasStart);
+  TEST_ASSERT_INT_WITHIN(2, 16 * 60 + 22, rig.state().christmasStart);
+  rig.runUntil(90000);  // half a minute into the sunset's minute
+  TEST_ASSERT_TRUE(rig.state().christmas);
+
+  // Without it, the start time set counts.
+  Rig plain(justBefore);
+  withChristmas(plain, 18 * 60, 23 * 60);
+  plain.runUntil(90000);
+  TEST_ASSERT_FALSE(plain.state().christmas);
+  TEST_ASSERT_EQUAL(18 * 60, plain.state().christmasStart);
+}
+
 // Without the time nobody knows whether it is Christmas time; and Off means off.
 void test_christmas_needs_the_clock_and_off_means_off() {
   Rig rig(kNight);
@@ -883,6 +907,7 @@ int main() {
   RUN_TEST(test_christmas_lights_every_step_and_ignores_walkers);
   RUN_TEST(test_christmas_looks_change_in_turn);
   RUN_TEST(test_christmas_ends_without_leaving_anyone_in_the_dark);
+  RUN_TEST(test_christmas_from_sunset);
   RUN_TEST(test_christmas_needs_the_clock_and_off_means_off);
   RUN_TEST(test_christmas_brightness_and_power);
   RUN_TEST(test_pictures_are_only_sent_when_needed);

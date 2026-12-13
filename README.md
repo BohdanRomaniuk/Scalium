@@ -44,8 +44,8 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
   to the very minutes WLED shows.
 - **Calm, warm looks.** Eight looks in warm white, gold and amber, another one on every walk.
   Nothing blinks; no LED changes faster than a slow breath.
-- **Christmas mode.** Every day between two times you choose, all steps glow with twelve
-  colourful looks taking turns, and walking makes no difference.
+- **Christmas mode.** Every day between two times you choose, or from sunset, all steps glow
+  with twelve colourful looks taking turns, and walking makes no difference.
 - **Under the stairs.** An optional third sensor lights the top steps for whoever walks
   underneath.
 - **Within the power supply.** The picture is dimmed whenever it would need more current

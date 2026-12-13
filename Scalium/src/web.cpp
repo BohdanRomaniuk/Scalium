@@ -171,6 +171,7 @@ void handleStatus() {
   json.add("armed", status.armed);
   json.add("reason", reasonName(status.reason));
   json.add("christmas", status.christmas);
+  json.add("xmasFrom", int32_t(status.christmasStart));  // start of today's Christmas hours, -1 if not known
 
   json.object("sun");
   if (status.clockSet) {

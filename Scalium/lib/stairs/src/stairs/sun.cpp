@@ -166,4 +166,20 @@ SunState sunState(int64_t nowUtc, double latitude, double longitude,
   return state;
 }
 
+int16_t localSunsetMinute(int64_t nowUtc, int16_t localMinute, double latitude, double longitude) {
+  const auto floorDiv = [](int64_t a, int64_t b) { return a / b - ((a % b != 0) && ((a < 0) != (b < 0))); };
+  // The time zone, from the two clocks: from 12 hours behind UTC to 14 ahead.
+  int32_t offsetMin = int32_t(localMinute) - int32_t(floorDiv(nowUtc, 60) - floorDiv(nowUtc, 86400) * 1440);
+  if (offsetMin > 14 * 60) offsetMin -= 1440;
+  if (offsetMin < -12 * 60) offsetMin += 1440;
+
+  const int64_t localDay = floorDiv(nowUtc + offsetMin * 60, 86400);
+  int year = 0, month = 0, day = 0;
+  civilFromDays(localDay, year, month, day);
+  const SunDay sun = sunTimes(year, month, day, latitude, longitude);
+  if (!sun.sets) return -1;
+  const int64_t minute = floorDiv(sun.sunsetUtc + offsetMin * 60, 60) - localDay * 1440;
+  return int16_t(((minute % 1440) + 1440) % 1440);
+}
+
 }  // namespace stairs

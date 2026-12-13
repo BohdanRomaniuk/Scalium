@@ -40,4 +40,10 @@ struct SunState {
 SunState sunState(int64_t nowUtc, double latitude, double longitude,
                   int32_t sunsetShiftS, int32_t sunriseShiftS);
 
+// Today's sunset in minutes after local midnight (0..1439), for a clock that shows
+// `localMinute` (minutes after local midnight) at `nowUtc`. The difference between the two
+// is the time zone, summer time included, so no time zone rule is needed here. -1 if the
+// sun does not set today.
+int16_t localSunsetMinute(int64_t nowUtc, int16_t localMinute, double latitude, double longitude);
+
 }  // namespace stairs

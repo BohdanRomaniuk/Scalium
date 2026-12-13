@@ -113,7 +113,10 @@ Unticked, the sensor is ignored completely, wired or not.
 
 With *Christmas mode* ticked, every day from *Every day from* to *Until* (local time; the
 hours may run over midnight, and the same two times mean all day) all steps are lit and the
-sensors make no difference. Twelve looks take turns, each shown for *Next look every* (20 s)
+sensors make no difference. With *Start at sunset* ticked, the hours begin at each day's real
+sunset instead (the time in the page header; the night shifts do not move it), and the
+*Every day from* field shows today's sunset. Where the sun does not set that day, the time set
+counts. Twelve looks take turns, each shown for *Next look every* (20 s)
 and blending into the next over 3 seconds:
 
 | Look | |
@@ -301,6 +304,7 @@ Everything is changed on the page and stored in the controller at once.
 | Steps to light, from the top | 4 | |
 | Go dark after no movement there for | 10 s | |
 | Christmas mode | off | See [Christmas mode](#christmas-mode). |
+| Start at sunset | off | The hours begin at each day's sunset instead of *Every day from*. |
 | Every day from, Until | 16:00, 23:00 | Local time. |
 | Next look every | 20 s | |
 | Brightness (Christmas) | 25 % | |

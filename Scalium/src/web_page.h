@@ -52,6 +52,7 @@ label small{color:var(--dim)}
 input,select,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input[type=number]{width:100px}
 input[type=time]{width:120px;color-scheme:dark}
+input:disabled{opacity:.6}
 input.wide,input[type=text],input[type=password]{width:130px}
 input[type=range]{width:150px;padding:0;accent-color:var(--accent)}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
@@ -196,6 +197,7 @@ const FIELDS = [
   ['under', 'underSteps', 'Steps to light, from the top', 'number', 'steps'],
   ['under', 'underTimeS', 'Go dark after no movement there for', 'number', 's'],
   ['xmas', 'xmas', 'Christmas mode', 'check'],
+  ['xmas', 'xmasSunset', 'Start at sunset', 'check'],
   ['xmas', 'xmasStart', 'Every day from', 'time'],
   ['xmas', 'xmasEnd', 'Until', 'time'],
   ['xmas', 'xmasEveryS', 'Next look every', 'number', 's'],
@@ -297,9 +299,11 @@ function fillSettings(data) {
     if (kind === 'range') $('u_' + key).textContent = value + ' %';
   }
   $('tryUnder').hidden = !values.under;
+  $('f_xmasStart').disabled = !!values.xmasSunset;  // the controller works the start out itself
   if (data.christmasLooks) $('xmasNote').textContent = 'Every day between these two times (local time) all steps are lit with ' +
     'the Christmas looks, one after another: ' + data.christmasLooks.join(', ') + '. Walking makes no difference ' +
-    'then; outside these hours the stairs work as usual. The same two times mean all day.';
+    'then; outside these hours the stairs work as usual. The same two times mean all day. With "Start at sunset" ' +
+    'they begin at the real sunset of each day, the one in the header (the night shifts below do not move it).';
 }
 
 // ---- status ----
@@ -340,7 +344,9 @@ function showSunTimes(s) {
 
 function nightText(s) {
   const next = s.sun && s.sun.next ? clock(s.sun.next.t) : null;
-  const hours = values.xmasStart === values.xmasEnd ? 'all day' : 'from ' + hhmm(values.xmasStart) + ' to ' + hhmm(values.xmasEnd);
+  const from = s.xmasFrom >= 0 ? s.xmasFrom : values.xmasStart;
+  const hours = from === values.xmasEnd ? 'all day' :
+    'from ' + (values.xmasSunset ? 'sunset, ' : '') + hhmm(from) + ' to ' + hhmm(values.xmasEnd);
   const xmas = values.xmas && s.clockSet ? ' Christmas mode ' + hours + '.' : '';
   switch (s.reason) {
     case 'christmas': return 'Christmas hours, ' + hours + ': all steps lit, walking makes no difference.';
@@ -452,6 +458,8 @@ function showStatus(s) {
   $('wifiFirst').hidden = !!w.name;
   $('sub').textContent = s.clockSet ? new Date(s.time * 1000).toLocaleString() : 'Staircase lighting';
   showSunTimes(s);
+  // With "Start at sunset" the time field shows today's sunset, as the controller has it.
+  if (values.xmasSunset && s.xmasFrom >= 0) $('f_xmasStart').value = hhmm(s.xmasFrom);
   const up = s.uptime, h = Math.floor(up / 3600), m = Math.floor(up % 3600 / 60);
   $('sys').textContent = 'Version ' + s.version + ', running for ' + (h ? h + ' h ' : '') + m + ' min, ' + s.walks +
     ' walks. Last started by ' + (STARTS[s.start] || 'something unknown') + '. Free memory ' + Math.round(s.heap / 1024) + ' kB.' +

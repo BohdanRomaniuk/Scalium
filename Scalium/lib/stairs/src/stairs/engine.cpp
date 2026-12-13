@@ -45,6 +45,7 @@ void Engine::applySettings(const Settings& settings) {
   // Mode, place, shifts or the Christmas hours may have changed.
   nightCheckDue_ = true;
   sunKnown_ = false;
+  sunsetMinuteDue_ = true;
   // Brightness, look, warmth or the power supply may have changed.
   shareDue_ = true;
   christmasShareDue_ = true;
@@ -181,11 +182,23 @@ void Engine::updateNight(const EngineInput& input) {
   decideArming(input);
 
   // Christmas hours are local time, every day. They need the clock, and Off means off.
-  localMinute_ = clockSet_ && input.localMinute >= 0 ? input.localMinute : -1;
+  const int16_t minute = clockSet_ && input.localMinute >= 0 ? input.localMinute : -1;
+  if (minute < localMinute_) sunsetMinuteDue_ = true;  // past midnight: a new day, a new sunset
+  localMinute_ = minute;
+  christmasStart_ = int16_t(settings_.get(Setting::ChristmasStart));
+  if (settings_.get(Setting::ChristmasSunset) != 0) {
+    if (localMinute_ < 0) {
+      sunsetMinuteDue_ = true;
+    } else if (sunsetMinuteDue_) {
+      sunsetMinute_ = localSunsetMinute(input.utcNow, localMinute_, settings_.latitude(), settings_.longitude());
+      sunsetMinuteDue_ = false;
+    }
+    // Far north the sun may not set at all: then the time set on the page counts.
+    if (localMinute_ >= 0 && sunsetMinute_ >= 0) christmasStart_ = sunsetMinute_;
+  }
   const bool christmas = settings_.get(Setting::Christmas) != 0 && settings_.mode() != Mode::Off &&
                          localMinute_ >= 0 &&
-                         withinHours(localMinute_, settings_.get(Setting::ChristmasStart),
-                                     settings_.get(Setting::ChristmasEnd));
+                         withinHours(localMinute_, christmasStart_, settings_.get(Setting::ChristmasEnd));
   if (christmas && !christmasNow_) beginChristmas(input.nowMs);
   if (!christmas && christmasNow_) endChristmas(input.nowMs);
   christmasNow_ = christmas;
@@ -381,6 +394,7 @@ EngineState Engine::state(uint32_t nowMs) const {
   state.underLit = underActive_;
   state.christmas = christmasNow_;
   state.localMinute = localMinute_;
+  state.christmasStart = localMinute_ >= 0 ? christmasStart_ : int16_t(-1);
   state.armed = armed_;
   state.reason = reason_;
   state.clockSet = clockSet_;

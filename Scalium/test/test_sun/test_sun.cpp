@@ -159,6 +159,25 @@ void test_far_north() {
   TEST_ASSERT_FALSE(sunState(utc(2026, 6, 21, 23, 0), 69.65, 18.96, 0, 0).down);
 }
 
+// Today's sunset on the local clock, for Christmas hours that start at sunset. The time
+// zone comes from the two clocks, so winter and summer time both work without a rule.
+void test_sunset_on_the_local_clock() {
+  // Lviv, 8 December, 22:00 local (UTC+2): the sunset worked out for that day, two hours on.
+  const int64_t sunset = sunTimes(2026, 12, 8, kLvivLat, kLvivLon).sunsetUtc;
+  TEST_ASSERT_EQUAL(int((sunset + 7200) / 60 % 1440), localSunsetMinute(utc(2026, 12, 8, 20, 0), 22 * 60, kLvivLat, kLvivLon));
+  TEST_ASSERT_INT_WITHIN(2, 16 * 60 + 22, localSunsetMinute(utc(2026, 12, 8, 20, 0), 22 * 60, kLvivLat, kLvivLon));
+  // Half past midnight local is still the evening before in UTC: the new day's sunset counts.
+  const int16_t next = localSunsetMinute(utc(2026, 12, 8, 22, 30), 30, kLvivLat, kLvivLon);
+  TEST_ASSERT_INT_WITHIN(1, 16 * 60 + 23, next);
+  // Summer time (UTC+3), 21 June: sunset 18:35:40 UTC, 21:35 local.
+  TEST_ASSERT_INT_WITHIN(2, 21 * 60 + 35, localSunsetMinute(utc(2026, 6, 21, 12, 0), 15 * 60, kLvivLat, kLvivLon));
+  // West of Greenwich, late in the evening when UTC is already on the next day: New York
+  // (UTC-5), 8 December, 23:30 local, sunset about 16:28.
+  TEST_ASSERT_INT_WITHIN(3, 16 * 60 + 28, localSunsetMinute(utc(2026, 12, 9, 4, 30), 23 * 60 + 30, 40.71, -74.01));
+  // Midnight sun: no sunset at all.
+  TEST_ASSERT_EQUAL(-1, localSunsetMinute(utc(2026, 6, 21, 12, 0), 14 * 60, 69.65, 18.96));
+}
+
 // Walk through a whole year in Lviv minute by minute around every event: night must begin
 // exactly at each sunset and end exactly at each sunrise, with no gaps and no flicker.
 void test_every_day_of_the_year_is_consistent() {
@@ -194,5 +213,6 @@ int main() {
   RUN_TEST(test_other_side_of_the_world);
   RUN_TEST(test_far_north);
   RUN_TEST(test_every_day_of_the_year_is_consistent);
+  RUN_TEST(test_sunset_on_the_local_clock);
   return UNITY_END();
 }

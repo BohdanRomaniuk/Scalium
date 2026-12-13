@@ -39,11 +39,13 @@ void Engine::applySettings(const Settings& settings) {
   timing.quickOff = settings.get(Setting::QuickOff) != 0;
   walk_.configure(timing);
 
+  config_.power.supplyMa = float(settings.get(Setting::SupplyMa));
+
   if (settings.get(Setting::RotateEffects) == 0) effect_ = EffectId(settings.get(Setting::Effect));
   // Mode, place, shifts or the Christmas hours may have changed.
   nightCheckDue_ = true;
   sunKnown_ = false;
-  // Brightness, look or warmth may have changed.
+  // Brightness, look, warmth or the power supply may have changed.
   shareDue_ = true;
   christmasShareDue_ = true;
 }

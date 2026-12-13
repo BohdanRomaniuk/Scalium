@@ -12,6 +12,7 @@
 #include "network.h"
 #include "shared.h"
 #include "stairs/engine.h"
+#include "stairs/pins.h"
 #include "stairs/request_guard.h"
 #include "storage.h"
 #include "web_page.h"
@@ -22,7 +23,8 @@
 //   GET  /                the page
 //   GET  /api/status      what the stairs are doing right now
 //   GET  /api/settings    all settings with their allowed ranges
-//   POST /api/settings    change settings: key=value pairs, keys as in settings.h
+//   POST /api/settings    change settings: key=value pairs, keys as in settings.h; a new
+//                         LED pin restarts the controller
 //   POST /api/trigger     end=first|last|under: act as if that sensor had fired
 //   GET  /api/networks    Wi-Fi networks in range
 //   POST /api/wifi        name=...&password=...: store and restart
@@ -196,7 +198,7 @@ void handleStatus() {
   json.add("look", stairs::effectName(status.effect));
   json.object("under").add("on", status.underEnabled).add("lit", status.underLit).endObject();
   json.add("mA", int32_t(status.currentMa + 0.5f));
-  json.add("limitMa", int32_t(config::kSupplyLimitMa));
+  json.add("limitMa", shared.settings().get(stairs::Setting::SupplyMa));
   json.add("limited", status.powerLimited);
   json.add("shown", int32_t(status.brightnessShown * 1000.0f + 0.5f));  // tenths of a percent
 
@@ -240,9 +242,16 @@ void handleStatus() {
   sendJson(json);
 }
 
-void sendSettings(const stairs::Settings& settings) {
-  Json json(1500);
+void addPins(Json& json, const char* key, const uint8_t* pins, uint8_t count) {
+  json.array(key);
+  for (uint8_t i = 0; i < count; ++i) json.add(nullptr, uint32_t(pins[i]));
+  json.endArray();
+}
+
+void sendSettings(const stairs::Settings& settings, bool restarting = false) {
+  Json json(2000);
   json.object();
+  if (restarting) json.add("restarting", true);
   json.object("values");
   for (uint8_t i = 0; i < stairs::kSettingCount; ++i) {
     json.add(stairs::settingInfo(stairs::Setting(i)).key, settings.get(stairs::Setting(i)));
@@ -266,6 +275,8 @@ void sendSettings(const stairs::Settings& settings) {
     json.add(nullptr, stairs::effectName(stairs::EffectId(i)));
   }
   json.endArray();
+  addPins(json, "ledPins", stairs::kLedPins, stairs::kLedPinCount);  // the pins that may be chosen
+  addPins(json, "sensorPins", stairs::kSensorPins, stairs::kSensorPinCount);
   json.endObject();
   sendJson(json);
 }
@@ -290,9 +301,18 @@ void handlePostSettings() {
     }
     settings.set(setting, value);
   }
+  char reason[100];
+  if (!stairs::pinsUsable(settings, reason, sizeof reason)) {
+    sendError(400, reason);
+    return;
+  }
+  // The LED strip moves to a new pin only at start-up (led_output.cpp), so a new LED pin is
+  // stored and the controller restarts. Sensors move at once.
+  const bool newLedPin = settings.get(stairs::Setting::PinLed) != shared.settings().get(stairs::Setting::PinLed);
   storage::saveSettings(settings);
   shared.setSettings(settings);
-  sendSettings(settings);
+  sendSettings(settings, newLedPin);
+  if (newLedPin) network::restartSoon();
 }
 
 void handleTrigger() {

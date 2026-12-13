@@ -8,8 +8,8 @@
 // cable, before its Wi-Fi is set up: python build.py --monitor
 namespace seriallog {
 
-// Call after every engine update. `swapped` is the "Swap the two sensors" setting, which
-// decides which pin belongs to which end.
-void report(const stairs::EngineState& state, bool swapped);
+// Call after every engine update. `pins` are the GPIOs of the sensors at the first step, at
+// the last step and under the stairs, with "Swap the two sensors" already taken into account.
+void report(const stairs::EngineState& state, const uint8_t pins[stairs::kSensorCount]);
 
 }  // namespace seriallog

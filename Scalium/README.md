@@ -146,19 +146,22 @@ left in the dark on the stairs; by day they fade out at once.
 ### Brightness and the power supply
 
 The picture is dimmed whenever it would need more current than the supply can deliver
-(`kSupplyLimitMa` in `include/config.h`, 3000 mA), counting 55 mA for an LED at full white, as
-WLED does. With 504 LEDs that is reached at a brightness of about 13 % for *Warm white* and *Honey*,
+(*Power supply* under **Wiring and power** on the page, 3000 mA to begin with), counting 55 mA
+for an LED at full white, as WLED does. The current is worked out for every picture before it
+goes to the strip, so FastLED's own power limit is not used: it would dim a second time, after
+the engine has already spread the in-between levels over neighbouring LEDs. With 504 LEDs that is reached at a brightness of about 13 % for *Warm white* and *Honey*,
 and 15 to 22 % for the other looks; the slider does nothing above that, and the page says what the
 brightness is held at. The level is settled before the first step lights, so steps do not come
 on bright and then dim as the others join them. More light needs a stronger supply, wiring
-that can carry it, and then a higher `kSupplyLimitMa`.
+that can carry it, and then a higher *Power supply* on the page. A lower number than the
+supply's rating keeps the supply cooler and the stairs dimmer.
 
 ## Hardware
 
 | | |
 |---|---|
 | Board | ESP32 dev board (classic ESP32, 4 MB flash) |
-| LEDs | WS2812B, 14 steps x 36 = 504 LEDs, data on GPIO 16 (labelled `RX2`) |
+| LEDs | WS2812B, 14 steps x 36 = 504 LEDs, data on GPIO 16 (labelled `RX2`); about 28 A if all were at full white |
 | Sensor at the first step | signal on GPIO 19 (`D19`). The first step is the one where the LED strip starts. |
 | Sensor at the last step | signal on GPIO 17 (`TX2`) |
 | Sensor under the stairs (optional) | signal on GPIO 21 (`D21`). Ignored until ticked on the page. |
@@ -169,8 +172,14 @@ output is 3.3 V), sensor GND joined to ESP32 GND. A sensor counts as triggered w
 is HIGH. The pins have their pull-down switched on, so a wire that has come loose reads as "no
 movement" and not as somebody on the stairs.
 
-All of this is in `include/config.h`. If the light runs towards you instead of away from you,
-tick *Swap the two sensors* on the page; no need to move wires.
+These pins are the defaults. Other pins are chosen on the page, under **Wiring and power**;
+the controller offers only pins that are safe to use (the list and the reasons are in
+`lib/stairs/src/stairs/pins.h`) and refuses one pin for two jobs. Sensors move to a new pin
+at once; for a new LED strip pin the controller restarts by itself, because FastLED fixes the
+pin when it starts. Pins 34, 35, 36 and 39 are offered for sensors only and have no
+pull-down, so a sensor there must stay connected. The number of steps and LEDs per step are
+in `include/config.h`. If the light runs towards you instead of away from you, tick *Swap the
+two sensors* on the page; no need to move wires.
 
 ## Build, test, install
 
@@ -295,12 +304,15 @@ Everything is changed on the page and stored in the controller at once.
 | Every day from, Until | 16:00, 23:00 | Local time. |
 | Next look every | 20 s | |
 | Brightness (Christmas) | 25 % | |
+| LED strip data | GPIO 16 | A change restarts the controller. See [Hardware](#hardware). |
+| Sensor at the first step, at the last step, under the stairs | GPIO 19, 17, 21 | |
+| Power supply | 3000 mA | See [Brightness and the power supply](#brightness-and-the-power-supply). |
 
 The **Try it** buttons act as if a sensor had fired. They work by day as well. The one for the
 sensor under the stairs is shown once that sensor is ticked.
 
-Fade times, frame rate and everything that describes the hardware are in `include/config.h`
-and need a rebuild. The full list of settings with their ranges is one table in
+Fade times, frame rate, the number of steps and LEDs and the rest of the hardware are in
+`include/config.h` and need a rebuild. The full list of settings with their ranges is one table in
 `lib/stairs/src/stairs/settings.h`.
 
 ## Placing and tuning the sensors
@@ -406,8 +418,8 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 
 | | |
 |---|---|
-| `include/config.h` | Pins, number of steps and LEDs, power supply, fade times, names. |
-| `lib/stairs/` | All the logic, in plain C++ with no hardware in it: `sensor` (signal clean-up), `walk` (which steps are lit), `sun` (sunrise and sunset), `effects` and `renderer` (the picture), `settings`, `engine` (all of it as one object: sensors in, pictures out). |
+| `include/config.h` | Number of steps and LEDs, current per LED, fade times, names. |
+| `lib/stairs/` | All the logic, in plain C++ with no hardware in it: `sensor` (signal clean-up), `walk` (which steps are lit), `sun` (sunrise and sunset), `effects` and `renderer` (the picture), `settings`, `pins` (which pins may be chosen), `engine` (all of it as one object: sensors in, pictures out). |
 | `src/main.cpp` | The lights task: reads the pins a thousand times a second, sends 50 pictures a second. |
 | `src/led_output.cpp` | The LED strip, driven by [FastLED](https://github.com/FastLED/FastLED). It sends the engine's pictures unchanged: brightness and the power limit are already in them. |
 | `src/network.cpp`, `src/web.cpp`, `src/web_page.h` | Wi-Fi, the clock, the page and its API. A separate task on the other processor core, so a slow phone or a missing router never delays a step lighting up. |
@@ -455,8 +467,8 @@ Invoke-RestMethod http://scalium.local/api/trigger -Method Post -Headers @{'X-Re
 
 ## Changing the staircase
 
-Another number of steps or LEDs, other pins, another power supply: `include/config.h`, then
-`python build.py --test --upload`. Steps of different lengths are supported by the logic
+Other pins or another power supply: on the page, under **Wiring and power**. Another number
+of steps or LEDs: `include/config.h`, then `python build.py --test --upload`. Steps of different lengths are supported by the logic
 (`Layout` in `lib/stairs/src/stairs/renderer.h`); `src/main.cpp` builds the layout.
 
 A new warm look is one more entry in `EffectId` before `BlendWave`, a name in `effectName()`, a

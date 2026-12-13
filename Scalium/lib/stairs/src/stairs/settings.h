@@ -40,7 +40,12 @@ enum class Mode : uint8_t {
   X(ChristmasStart,  "xmasStart",    0,        1439,    960)  /* minutes after midnight, local time: 16:00 */ \
   X(ChristmasEnd,    "xmasEnd",      0,        1439,    1380) /* 23:00; equal to the start: all day */ \
   X(ChristmasEveryS, "xmasEveryS",   5,        3600,    20) /* seconds each Christmas look is shown */ \
-  X(ChristmasBright, "xmasBright",   1,        100,     25) /* percent, for the Christmas looks */
+  X(ChristmasBright, "xmasBright",   1,        100,     25) /* percent, for the Christmas looks */ \
+  X(SupplyMa,        "supplyMa",     1000,     30000,   3000) /* mA the 5 V supply may give to strip and controller */ \
+  X(PinLed,          "pinLed",       0,        39,      16) /* GPIO numbers; which ones may be chosen: pins.h */ \
+  X(PinFirst,        "pinFirst",     0,        39,      19) /* sensor at the first step (the strip starts there) */ \
+  X(PinLast,         "pinLast",      0,        39,      17) /* sensor at the last step */ \
+  X(PinUnder,        "pinUnder",     0,        39,      21) /* sensor under the stairs */
 
 enum class Setting : uint8_t {
 #define X(name, key, lowest, highest, initial) name,

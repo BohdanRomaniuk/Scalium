@@ -149,6 +149,13 @@ button:active{background:#245a3d}
 <p class="dim">What the sensors reported and what was decided, newest first. Worth a look after a walk that did not go as expected.</p>
 </section>
 
+<section>
+<h2>Wiring and power</h2>
+<div id="wiring"></div>
+<p class="dim">The GPIO number each wire is connected to, as printed on the board: D19 is GPIO 19, RX2 is 16, TX2 is 17. Sensors move to a new pin at once; for a new LED strip pin the controller restarts by itself. Pins 34, 35, 36 (VP) and 39 (VN) have no pull-down: a sensor there must stay connected. Pins the board needs for starting up, for its flash memory and for the USB cable are not offered.</p>
+<p class="dim">Power supply: what the 5 V supply may deliver to the strip and the controller together. Whenever a picture would need more, it is dimmed to stay within this, counting 55 mA for an LED at full white. Set it to the supply's rating, or lower to keep it cool; a higher number than the supply and its wires can carry makes it overheat or the controller restart.</p>
+</section>
+
 <section id="wifi">
 <h2>Wi-Fi</h2>
 <p id="wifiState" class="dim"></p>
@@ -197,12 +204,17 @@ const FIELDS = [
   ['sun', 'lonE4', 'Longitude', 'degrees'],
   ['sun', 'sunsetShift', 'Night starts after sunset by', 'number', 'min'],
   ['sun', 'sunriseShift', 'Night ends after sunrise by', 'number', 'min'],
+  ['wiring', 'pinLed', 'LED strip data', 'pin', 'ledPins'],
+  ['wiring', 'pinFirst', 'Sensor at the first step', 'pin', 'sensorPins'],
+  ['wiring', 'pinLast', 'Sensor at the last step', 'pin', 'sensorPins'],
+  ['wiring', 'pinUnder', 'Sensor under the stairs', 'pin', 'sensorPins'],
+  ['wiring', 'supplyMa', 'Power supply', 'number', 'mA', 100],
 ];
 
 // Times of day are kept as minutes after midnight.
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const minutesOf = text => { const m = /^(\d\d):(\d\d)/.exec(text); return m ? +m[1] * 60 + +m[2] : NaN; };
-let values = {};  // the settings as last received
+let values = {}, lastSettings = null;  // the settings as last received
 
 let toastTimer;
 function toast(text, bad) {
@@ -228,7 +240,7 @@ function post(path, body, done) {
 
 // ---- settings ----
 function buildSettings(data) {
-  for (const [section, key, label, kind, extra] of FIELDS) {
+  for (const [section, key, label, kind, extra, step] of FIELDS) {
     const row = document.createElement('label');
     const text = document.createElement('span');
     text.textContent = label;
@@ -238,11 +250,14 @@ function buildSettings(data) {
     if (kind === 'select') {
       input = document.createElement('select');
       (extra || data.effects).forEach((name, i) => input.add(new Option(name, i)));
+    } else if (kind === 'pin') {
+      input = document.createElement('select');
+      data[extra].forEach(pin => input.add(new Option('GPIO ' + pin, pin)));
     } else {
       input = document.createElement('input');
       input.type = kind === 'check' ? 'checkbox' : kind === 'range' ? 'range' : kind === 'time' ? 'time' : 'number';
       if (kind === 'degrees') { input.className = 'wide'; input.step = 0.0001; input.min = range[0] / 1e4; input.max = range[1] / 1e4; }
-      else if (kind !== 'check' && kind !== 'time') { input.min = range[0]; input.max = range[1]; }
+      else if (kind !== 'check' && kind !== 'time') { input.min = range[0]; input.max = range[1]; if (step) input.step = step; }
     }
     input.id = 'f_' + key;
     row.appendChild(input);
@@ -258,7 +273,10 @@ function buildSettings(data) {
         kind === 'degrees' ? Math.round(input.value * 1e4) :
         kind === 'time' ? minutesOf(input.value) : Math.round(input.value);
       if (!Number.isFinite(value)) return;
-      post('/api/settings', {[key]: value}).then(r => r && fillSettings(r));
+      post('/api/settings', {[key]: value}).then(r => {
+        fillSettings(r || lastSettings);  // refused: back to what the controller has
+        if (r && r.restarting) toast('Saved. Restarting with the LED strip on GPIO ' + r.values.pinLed + '...');
+      });
     };
     if (kind === 'range') input.oninput = () => $('u_' + key).textContent = input.value + ' %';
     $(section).appendChild(row);
@@ -267,10 +285,11 @@ function buildSettings(data) {
 }
 
 function fillSettings(data) {
+  lastSettings = data;
   values = data.values;
   for (const [, key, , kind] of FIELDS) {
     const input = $('f_' + key), value = data.values[key];
-    if (document.activeElement === input && kind !== 'check' && kind !== 'select') continue;
+    if (document.activeElement === input && kind !== 'check' && kind !== 'select' && kind !== 'pin') continue;
     if (kind === 'check') input.checked = value !== 0;
     else if (kind === 'degrees') input.value = value / 1e4;
     else if (kind === 'time') input.value = hhmm(value);

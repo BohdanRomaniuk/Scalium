@@ -26,7 +26,7 @@ enum class ArmReason : uint8_t {
 // The fixed facts about one staircase: its shape, its power supply, how it fades.
 struct EngineConfig {
   Layout layout;
-  PowerModel power;
+  PowerModel power;  // power.supplyMa is replaced by the "supplyMa" setting
   uint16_t frameMs = 20;            // time between two pictures
   uint16_t fadeInMs = 400;          // a step coming on
   uint16_t fadeOutMs = 700;         // a step going off behind a walker

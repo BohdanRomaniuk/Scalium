@@ -6,7 +6,6 @@
 #include <cstdio>
 #include <cstring>
 
-#include "config.h"
 
 namespace seriallog {
 
@@ -46,14 +45,12 @@ void line(uint64_t atMs, const char* format, ...) {
 const char* endName(End end) { return end == End::First ? "first" : "last"; }
 
 // "sensor at the first step (GPIO 19)": where the sensor is, and the pin it is read from.
-void sensorName(char* out, size_t size, uint8_t index, bool swapped) {
+void sensorName(char* out, size_t size, uint8_t index, const uint8_t pins[]) {
   if (index == uint8_t(stairs::SensorId::Under)) {
-    snprintf(out, size, "sensor under the stairs (GPIO %u)", unsigned(config::kPinSensorUnder));
+    snprintf(out, size, "sensor under the stairs (GPIO %u)", unsigned(pins[index]));
     return;
   }
-  const bool firstPin = (index == 0) != swapped;
-  snprintf(out, size, "sensor at the %s step (GPIO %u)", index == 0 ? "first" : "last",
-           unsigned(firstPin ? config::kPinSensorFirst : config::kPinSensorLast));
+  snprintf(out, size, "sensor at the %s step (GPIO %u)", index == 0 ? "first" : "last", unsigned(pins[index]));
 }
 
 const char* reasonText(ArmReason reason) {
@@ -78,11 +75,11 @@ const char* reasonText(ArmReason reason) {
   return "";
 }
 
-void reportSensor(const EngineState& state, uint8_t index, bool swapped) {
+void reportSensor(const EngineState& state, uint8_t index, const uint8_t pins[]) {
   const SensorState& now = state.sensor[index];
   const SensorState& before = previous[index];
   char name[48];
-  sensorName(name, sizeof name, index, swapped);
+  sensorName(name, sizeof name, index, pins);
   if (now.stuck && !before.stuck) {
     line(state.uptimeMs, "%s: has reported movement for minutes without a break, ignored until it stops",
          name);
@@ -150,7 +147,7 @@ void reportEvent(const EventRecord& event) {
 
 }  // namespace
 
-void report(const EngineState& state, bool swapped) {
+void report(const EngineState& state, const uint8_t pins[stairs::kSensorCount]) {
   if (!started || state.reason != previousReason) {
     line(state.uptimeMs, "%s", reasonText(state.reason));
     previousReason = state.reason;
@@ -158,7 +155,7 @@ void report(const EngineState& state, bool swapped) {
 
   for (uint8_t i = 0; i < stairs::kSensorCount; ++i) {
     // The sensor under the stairs is only reported while it is switched on.
-    if (i != uint8_t(stairs::SensorId::Under) || state.underEnabled) reportSensor(state, i, swapped);
+    if (i != uint8_t(stairs::SensorId::Under) || state.underEnabled) reportSensor(state, i, pins);
     previous[i] = state.sensor[i];
   }
 

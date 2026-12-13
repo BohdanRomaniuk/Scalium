@@ -724,6 +724,29 @@ void test_power_stays_within_the_supply_for_every_effect() {
   TEST_ASSERT_TRUE(rig.highestCurrentMa() < 3000.0f);
 }
 
+// The supply is a setting: a stronger one lets the stairs shine brighter, and the limit
+// follows a change at once.
+void test_the_power_supply_setting_moves_the_limit() {
+  Rig rig;
+  rig.settings.set(Setting::Brightness, 100);
+  rig.settings.set(Setting::Mode, int32_t(Mode::On));
+  rig.settings.set(Setting::SupplyMa, 6000);
+  rig.apply();
+  rig.runUntil(5000);
+  TEST_ASSERT_TRUE(rig.highestCurrentMa() <= 6000.0f);
+  TEST_ASSERT_TRUE(rig.highestCurrentMa() > 5600.0f);
+  TEST_ASSERT_TRUE(rig.state().powerLimited);
+  const float at6A = rig.state().brightnessShown;
+
+  rig.settings.set(Setting::SupplyMa, 1500);
+  rig.apply();
+  rig.runUntil(5100);
+  rig.startWatching();
+  rig.runUntil(8000);
+  TEST_ASSERT_TRUE(rig.highestCurrentMa() <= 1500.0f);
+  TEST_ASSERT_TRUE(rig.state().brightnessShown < at6A / 3.0f);
+}
+
 // With more brightness asked for than the supply can give to 14 steps, the steps must not
 // come on bright and then dim as the others join them: the brightness is settled before
 // the first step lights.
@@ -864,6 +887,7 @@ int main() {
   RUN_TEST(test_christmas_brightness_and_power);
   RUN_TEST(test_pictures_are_only_sent_when_needed);
   RUN_TEST(test_power_stays_within_the_supply_for_every_effect);
+  RUN_TEST(test_the_power_supply_setting_moves_the_limit);
   RUN_TEST(test_brightness_is_steady_during_a_walk);
   RUN_TEST(test_walker_going_up_is_never_in_the_dark);
   RUN_TEST(test_walker_going_down_is_never_in_the_dark);

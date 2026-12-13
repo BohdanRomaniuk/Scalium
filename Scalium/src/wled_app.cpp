@@ -155,7 +155,7 @@ void addInfo(Json& json, const char* key) {
   json.object("leds");
   json.add("count", uint32_t(config::kLedCount));
   json.add("pwr", int32_t(status.engine.currentMa + 0.5f));
-  json.add("maxpwr", int32_t(config::kSupplyLimitMa));
+  json.add("maxpwr", shared.settings().get(stairs::Setting::SupplyMa));
   json.add("fps", uint32_t(1000 / config::kFrameMs));
   json.add("maxseg", uint32_t(1));
   json.endObject();

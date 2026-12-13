@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-#define SCALIUM_VERSION "1.2.0"
+#define SCALIUM_VERSION "1.3.0"
 
 // Everything that describes this particular staircase and controller board. Values the
 // user is expected to tune in daily use are not here: they are settings, changed on the
@@ -10,12 +10,13 @@
 
 namespace config {
 
-// ---- Wiring (ESP32 DevKit, the same pins the WLED build in ../wled uses) ----
+// ---- Wiring (ESP32 DevKit) ----
 
-constexpr uint8_t kPinLedData = 16;      // "RX2": data line of the LED strip
-constexpr uint8_t kPinSensorFirst = 19;  // "D19": motion sensor at the step where the strip starts
-constexpr uint8_t kPinSensorLast = 17;   // "TX2": motion sensor at the other end of the stairs
-constexpr uint8_t kPinSensorUnder = 21;  // "D21": motion sensor under the stairs (switched on on the page)
+// The pins of the LED strip and the three motion sensors are settings, chosen on the page
+// under "Wiring and power". Defaults: LED strip GPIO 16 ("RX2"), sensor at the first step
+// GPIO 19 ("D19"), at the last step GPIO 17 ("TX2"), under the stairs GPIO 21 ("D21"); see
+// lib/stairs/src/stairs/settings.h, and pins.h for the pins that may be chosen.
+
 constexpr int8_t kPinStatusLed = 2;      // blue LED on the board; -1 if the board has none
 constexpr int8_t kPinSetupButton = 0;    // "BOOT" button on the board; -1 if the board has none
 
@@ -31,8 +32,8 @@ constexpr bool kLastStepIsTop = true;
 
 // ---- Power ----
 
-// The picture is dimmed whenever it would need more than the supply can deliver.
-constexpr float kSupplyLimitMa = 3000.0f;  // rating of the 5 V power supply
+// The picture is dimmed whenever it would need more than the supply can deliver. What the
+// supply can deliver is a setting ("Power supply" on the page, 3000 mA to begin with).
 constexpr float kControllerMa = 150.0f;    // what the ESP32 takes from the same supply
 constexpr float kLedIdleMa = 1.0f;         // one WS2812B showing black
 constexpr float kLedFullMa = 55.0f;        // extra for one WS2812B showing full white

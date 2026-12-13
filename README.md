@@ -49,7 +49,9 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 - **Under the stairs.** An optional third sensor lights the top steps for whoever walks
   underneath.
 - **Within the power supply.** The picture is dimmed whenever it would need more current
-  than the supply delivers, before the first step comes on.
+  than the supply delivers, before the first step comes on. The limit is set on the page.
+- **Wiring on the page.** The pins of the LED strip and of all three sensors are chosen on the
+  page; only pins that are safe to use are offered.
 - **One web page for everything.** Settings, a live view of every step and sensor, a list of
   what was decided and why, Wi-Fi setup, firmware updates over Wi-Fi.
 - **In the WLED app.** The stairs show up in the WLED phone app (Android and iOS) next to your
@@ -103,7 +105,8 @@ step. See [Christmas mode](Scalium/README.md#christmas-mode).
 | Power supply | 5 V, 3 A |
 
 Motion sensors such as HC-SR501 or AM312 connect directly: signal to the GPIO, GND to GND.
-The number of steps, LEDs per step, pins and supply are all in
+The pins above are the defaults; other pins and another power supply are chosen on the page,
+under **Wiring and power**. The number of steps and LEDs per step are in
 [`Scalium/include/config.h`](Scalium/include/config.h).
 
 ## Getting started

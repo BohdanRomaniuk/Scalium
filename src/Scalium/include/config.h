@@ -43,7 +43,7 @@ constexpr float kLedFullMa = 55.0f;        // extra for one WS2812B showing full
 // ---- Look and feel that is not worth a setting ----
 
 constexpr uint16_t kFrameMs = 20;           // 50 pictures per second
-constexpr uint16_t kFadeInMs = 400;         // a step coming on
+constexpr uint16_t kFadeInMs = 150;         // a step coming on: quick, so light follows the sensor at once
 constexpr uint16_t kFadeOutMs = 700;        // a step going off behind a walker
 constexpr uint16_t kTimeoutFadeMs = 2500;   // all steps going off together after a timeout
 constexpr uint16_t kChristmasBlendMs = 3000;  // one Christmas look blending into the next

@@ -142,6 +142,9 @@ void reportEvent(const EventRecord& event) {
     case WalkEventType::ChristmasEnded:
       line(event.atMs, "  -> Christmas hours are over");
       break;
+    case WalkEventType::AfterDark:
+      line(event.atMs, "  -> ignored, the stairs have only just gone dark (%u in a row)", count);
+      break;
   }
 }
 

@@ -48,6 +48,7 @@ enum class WalkEventType : uint8_t {
   UnderDark,       // no movement under the stairs for a while: those steps go dark
   ChristmasBegan,  // Christmas hours began: every step lit, movement does not matter
   ChristmasEnded,  // Christmas hours are over
+  AfterDark,       // a sensor fired just after the stairs went dark: taken for interference, ignored
 };
 
 struct WalkEvent {

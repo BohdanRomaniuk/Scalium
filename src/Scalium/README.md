@@ -4,11 +4,14 @@ Firmware for an ESP32 that lights a staircase with an addressable LED strip and 
 at each end.
 
 - The light runs **in the direction you walk**, starting at the sensor you passed.
-- It goes dark **3 seconds after you pass the second sensor**, step by step, behind you. If
-  nobody reaches the second sensor, it goes dark 10 seconds after the last movement.
+- It goes dark **a few seconds after you pass the second sensor** (5 s to begin with), step by
+  step, behind you. If nobody reaches the second sensor, it goes dark 10 seconds after the last
+  movement.
 - It only reacts **between sunset and sunrise**, worked out on the controller for where you live.
-- Eight calm, **warm looks**, another one on every walk, mostly warm white and yellow.
+- Eight calm, **warm looks**: one you choose, or another one on every walk.
   Nothing blinks, nothing moves faster than a slow breath.
+- Short blips on a sensor wire are ignored, and right after going dark the stairs **do not
+  light up again by themselves**, which a noisy sensor wire could otherwise make them do.
 - Whenever the two sensors do not add up to one person walking one way, it **stays lit** and
   switches off by a timer. It never guesses its way into leaving somebody in the dark.
 - Optional **third sensor under the stairs**: somebody walking underneath gets the top four
@@ -23,21 +26,21 @@ touching a wire, in both directions.
 
 ## What a walk looks like
 
-With the default settings, somebody passing the sensor at the first step at 0.5 s and the sensor
-at the last step six seconds later (`#` lit, `+` and `-` fading, `.` dark; this is printed by
-the tests):
+Somebody passing the sensor at the first step at 0.5 s and the sensor at the last step six
+seconds later, with a 3 s wait after the far sensor and 0.22 s per step going dark (`#` lit,
+`+` and `-` fading, `.` dark; this is printed by the tests):
 
 ```
    time  first step ........ last step
   0.50s  [..............]            sensor at the first step fires
-  1.00s  [##+-..........]            steps come on 0.1 s apart, each fading in over 0.4 s
-  1.50s  [#######+-.....]
-  2.25s  [##############]
+  0.75s  [##-...........]            the first step lights at once, the rest 0.1 s apart
+  1.25s  [#######-......]            each fading in over 0.15 s
+  2.00s  [##############]
   6.50s  [##############]            sensor at the last step fires: wait 3 s
   9.75s  [+#############]            going dark from the end where the walk began
- 10.75s  [...--#########]            0.22 s apart, each fading out over 0.7 s
+ 10.75s  [...-+#########]            0.22 s apart, each fading out over 0.7 s
  11.75s  [........-+####]
- 13.00s  [..............]
+ 13.00s  [.............-]
 ```
 
 Each step opens from its middle towards its two ends, like a pool of light.
@@ -52,12 +55,14 @@ dark under a person, and when in doubt the stairs stay lit.**
 | The entry sensor fires again during a walk | Somebody else stepped on. The stairs wait for as many arrivals at the other end as there were entries (up to four). |
 | The far sensor fires sooner than anybody can walk the stairs (*Fastest possible walk*, 2 s) | Two people from both ends, or a sensor that sees too much. The stairs light from both ends and stay lit until both sensors have been quiet for 10 s, then all steps fade out together. |
 | Nobody reaches the far sensor (turned back, or only walked past) | The same timer: 10 s after the last movement, then a slow fade. |
-| More movement at the far sensor during the 3 s wait | The wait starts again. |
+| More movement at the far sensor during the wait after it | The wait starts again. |
 | The entry sensor fires during the wait | The walk goes on, everything stays lit. |
 | Somebody arrives while the steps are going dark | The stairs light again at once, from that person's end. Steps that are still lit simply stay lit. |
 | Sunrise comes during a walk | The walk is finished as usual. |
 | A sensor reports movement without a break for three minutes | It is taken to be faulty and ignored until it goes quiet. The page shows it in red. |
 | A sensor is already high when the controller starts | Not a walk: motion sensors do that while they warm up. |
+| A sensor fires within 3 s of the stairs going dark (*Ignore sensors after going dark*) | Ignored, and listed as such. The strip's current switching off can make a sensor wire report movement, and the stairs would light up again and again with nobody there. *Try it* still works. |
+| A sensor pin is high for less than 0.1 s | Ignored: a blip on the wire, not a person. A motion sensor holds its signal for seconds. While the stairs are dark and still the strip makes no interference, so 0.02 s is enough there: the first step lights as soon as the sensor reports somebody. |
 
 ### Night
 
@@ -89,10 +94,10 @@ as night, so the stairs still work; Christmas mode waits for the clock.
 | Honey | Golden yellow with soft, paler light drifting through it. |
 | Warm mist | Warm white with slow, soft drifts of brightness, like light through linen. *Warmth* applies here too. |
 
-*A different look on every walk* is on: every walk gets another look, never the same one twice
-in a row, and the warm white and yellow ones (Warm white, Warm mist, Honey, Golden tide) come
-round nearly twice as often as the redder ones. Turned off, the stairs keep the one chosen
-under *Look*. A look never changes while any step is lit. The USB log names the look of each
+With *A different look on every walk* ticked, every walk gets another look, never the same one
+twice in a row, and the warm white and yellow ones (Warm white, Warm mist, Honey, Golden tide)
+come round nearly twice as often as the redder ones. Unticked, as on a new controller, the
+stairs keep the one chosen under *Look* (Lava to begin with). A look never changes while any step is lit. The USB log names the look of each
 walk.
 
 Every look is checked by the tests: warm everywhere (never more green than red, never more blue
@@ -140,7 +145,7 @@ repository, slowed down and made seamless for stairs: the same rules as for the 
 (no LED changes by more than 3 of 255 levels from one picture to the next, no jump when the
 clock starts again), except that colours are free; nothing is ever close to dark either.
 
-Christmas mode has its own *Brightness* (25 %). The power limit holds as always; with 3 A the
+Christmas mode has its own *Brightness* (79 %). The power limit holds as always; with 3 A the
 looks reach between 17 % (Pink splash, Frost, Aurora) and 44 % (Fairy lights) before they are
 held back. *React: Off* switches Christmas mode off too. When the hours end, at night the
 steps stay lit, showing the last Christmas look, until nobody has moved for 10 s, so nobody is
@@ -149,11 +154,13 @@ left in the dark on the stairs; by day they fade out at once.
 ### Brightness and the power supply
 
 The picture is dimmed whenever it would need more current than the supply can deliver
-(*Power supply* under **Wiring and power** on the page, 3000 mA to begin with), counting 55 mA
+(*Power supply* under **Wiring and power** on the page, 10000 mA to begin with), counting 55 mA
 for an LED at full white, as WLED does. The current is worked out for every picture before it
 goes to the strip, so FastLED's own power limit is not used: it would dim a second time, after
-the engine has already spread the in-between levels over neighbouring LEDs. With 504 LEDs (the default 14 steps of 36) that is reached at a brightness of about 13 % for *Warm white* and *Honey*,
-and 15 to 22 % for the other looks; the slider does nothing above that, and the page says what the
+the engine has already spread the in-between levels over neighbouring LEDs. With 504 LEDs (the
+default 14 steps of 36) and a 3 A supply the limit is reached at a brightness of about 13 % for
+*Warm white* and *Honey*, and 15 to 22 % for the other looks; with 10 A at four times that,
+about 52 % and 60 to 88 %. The slider does nothing above that, and the page says what the
 brightness is held at. The level is settled before the first step lights, so steps do not come
 on bright and then dim as the others join them. More light needs a stronger supply, wiring
 that can carry it, and then a higher *Power supply* on the page. A lower number than the
@@ -299,16 +306,17 @@ missing from the table shows in English.
 | On the page | Default | |
 |---|---|---|
 | React | To movement, at night | Or: to movement day and night, always on, off. |
-| Look | Warm white | See [Looks](#looks). |
-| A different look on every walk | on | See [Looks](#looks). |
-| Brightness | 12 % | See [Brightness and the power supply](#brightness-and-the-power-supply). |
-| Warmth of "Warm white" | 50 % | |
+| Look | Lava | See [Looks](#looks). |
+| A different look on every walk | off | See [Looks](#looks). |
+| Brightness | 33 % | See [Brightness and the power supply](#brightness-and-the-power-supply). |
+| Warmth of "Warm white" | 85 % | |
 | Lighting up, per step | 100 ms | Time between one step coming on and the next. |
-| Going dark, per step | 220 ms | |
+| Going dark, per step | 150 ms | |
 | Go dark when the walker reaches the far sensor | on | Off: the far sensor does not end a walk, and the timer below always decides. |
-| Wait after the far sensor | 3000 ms | |
+| Wait after the far sensor | 5000 ms | |
 | Go dark if nobody arrives within | 10 s | Counted from the last movement either sensor saw, so the sensor's own hold time (2 to 5 s) comes on top. Raise it if somebody in the house needs more than about 12 s for the stairs. |
 | Fastest possible walk | 2000 ms | A far sensor that fires sooner than this cannot be the same person. |
+| Ignore sensors after going dark | 3000 ms | After the stairs have gone dark, the sensors cannot light them again for this long; see [How it decides](#how-it-decides). 0: never ignored. |
 | Swap the two sensors | off | |
 | Latitude, longitude | 49.84, 24.03 | |
 | Start after sunset | 0 min | When night starts. Negative: before sunset. |
@@ -318,13 +326,13 @@ missing from the table shows in English.
 | Go dark after no movement for | 10 s | |
 | Christmas mode | off | See [Christmas mode](#christmas-mode). |
 | Start at sunset | off | The hours begin at each day's sunset instead of *Every day from*. |
-| Every day from, Until | 16:00, 23:00 | Local time. |
+| Every day from, Until | 17:00, 23:59 | Local time. |
 | Next look every | 20 s | |
-| Brightness (Christmas) | 25 % | |
+| Brightness (Christmas) | 79 % | |
 | Steps, LEDs per step | 14, 36 | Up to 32 steps and 1000 LEDs in all. A change restarts the controller. |
 | LED strip | GPIO 16 | A change restarts the controller. See [Hardware](#hardware). |
 | Sensor at the first step, at the last step, under the stairs | GPIO 19, 17, 21 | |
-| Power supply | 3000 mA | See [Brightness and the power supply](#brightness-and-the-power-supply). |
+| Power supply | 10000 mA | Set it to what your supply delivers. See [Brightness and the power supply](#brightness-and-the-power-supply). |
 
 The **Try it** buttons act as if a sensor had fired. They work by day as well. The one for the
 sensor under the stairs is shown once that sensor is ticked.
@@ -359,6 +367,8 @@ and what was decided, with times to a tenth of a second:
 | Nobody arrived at the other end: fading out | The far sensor never fired, or it was still resting after an earlier pulse. | Check its aim; watch its dot on the page while walking past. |
 | The steps start to go dark before you are off the stairs | The far sensor sees you early. | Narrow it, or raise *Wait after the far sensor*. |
 | The stairs light up again after you have left them | You were still moving in view of the far sensor when it woke up again. | Narrow it so that it sees the last step and not the landing. |
+| Movement ignored: the stairs had just gone dark | A sensor fired within *Ignore sensors after going dark* of the stairs going dark. With nobody there, it is interference: the strip's current switching off disturbs the sensor's supply or its wire. | Power the sensors from a clean 5 V (or the controller's), with a capacitor at each sensor; run their wires apart from the strip's power wires; add a 10 kΩ pull-down at the controller. A supply that is too weak for the strip makes it worse. |
+| The stairs light up again and again with nobody there | Interference that lasts longer than *Ignore sensors after going dark*. The sensor's dot on the page goes on and off with the lights. | The same as above; meanwhile, raise *Ignore sensors after going dark*. |
 
 The same story, live and without Wi-Fi, comes over USB: `python build.py --monitor`. One line
 per change, with seconds since start-up and the pin of each sensor.
@@ -406,8 +416,9 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 
 - **Two people walking towards each other** get the timer, not the quick switch-off.
 - **Somebody who only passes the far sensor** during another person's walk looks like that
-  person arriving. The steps then start to go dark from the entry end 3 s later, behind the
-  walker, who normally stays ahead of the dark; a slow walker can be caught by it.
+  person arriving. The steps then start to go dark from the entry end after *Wait after the far
+  sensor*, behind the walker, who normally stays ahead of the dark; a slow walker can be caught
+  by it.
 - **A second person 5 to 8 seconds behind the first** may not be seen at all, because the entry
   sensor is still signalling the first person or resting after it. The dark that follows the
   first person can then catch the second on the last steps. A short hold time on the sensor
@@ -415,6 +426,9 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 - **Somebody who takes longer than the timer** for the stairs without reaching the far sensor
   sees the steps fade out. Raise *Go dark if nobody arrives within*.
 - **Lingering in view of a sensor** after a walk starts a new one, which then runs into the timer.
+- **Somebody stepping on within 3 s of the stairs going dark** (*Ignore sensors after going
+  dark*) is not seen until their sensor fires again, which can take a few seconds more. Set it
+  to 0 if the sensors are wired cleanly.
 
 ## Security
 

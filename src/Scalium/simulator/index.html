@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scalium simulator</title>
-<meta name="claude:search" content="A simulator of LED staircase lighting: a 3D staircase whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. Set the clock, send people up and down, switch on the Christmas looks or pick any look, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
+<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. Set the clock, send people up and down, switch on the Christmas looks or pick any look, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
 <!--
   The Scalium staircase in the browser. The firmware's own engine (lib/stairs, compiled to
   WebAssembly by `python build.py --simulator`) decides what the LEDs show; this page plays
@@ -21,14 +21,17 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 main { display: grid; grid-template-columns: 1fr 340px; height: 100%; }
 #view { position: relative; min-height: 0; overflow: hidden; background: #000; }
-#stairs { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+#flat, #stairs { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stairs { cursor: grab; touch-action: none; }
 #stairs:active { cursor: grabbing; }
 #hud { position: absolute; left: 12px; top: 10px; pointer-events: none; text-shadow: 0 1px 3px #000;
   display: flex; flex-direction: column; gap: 2px; }
 #hud .big { font-size: 26px; font-weight: 600; letter-spacing: .5px; }
 #hud .look { font-size: 16px; color: var(--accent); }
 #hud .small { color: #b8bec5; font-size: 13px; }
-#help { position: absolute; right: 12px; bottom: 10px; color: #6d747c; font-size: 12px; pointer-events: none; }
+#dimension { position: absolute; right: 12px; top: 12px; }
+#dimension button { min-width: 48px; }
+#help { position: absolute; right: 12px; bottom: 10px; color: #9aa1a9; font-size: 12px; pointer-events: none; text-shadow: 0 1px 3px #000; }
 #error { position: absolute; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; color: #f88; }
 aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 24px; }
 h1 { font-size: 17px; margin: 10px 0 2px; }
@@ -66,7 +69,7 @@ details { margin: 14px 0 0; }
 summary { cursor: pointer; color: #c9ced4; }
 textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color: var(--text); background: #1f2327;
   border: 1px solid #333940; border-radius: 6px; padding: 6px; resize: vertical; }
-.hidden { display: none !important; }
+.hidden, .flat .only3d, body:not(.flat) .only2d { display: none !important; }
 @media (max-width: 760px) {
   main { grid-template-columns: 1fr; grid-template-rows: 56vh auto; height: auto; }
   #view { height: 56vh; }
@@ -74,16 +77,20 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
 }
 </style>
 </head>
-<body>
+<body class="flat">
 <main>
   <div id="view">
-    <canvas id="stairs"></canvas>
+    <canvas id="flat" class="only2d" role="img" aria-label="The stairs from the front"></canvas>
+    <canvas id="stairs" class="only3d" role="img" aria-label="The stairs in 3D"></canvas>
     <div id="hud">
       <div class="big" id="hudTime">--:--</div>
       <div class="look" id="hudLook"></div>
       <div class="small" id="hudInfo"></div>
     </div>
-    <div id="help">Drag to look around, scroll or pinch to come closer</div>
+    <div class="seg" id="dimension" role="group" aria-label="View">
+      <button data-dimension="2d" class="on">2D</button><button data-dimension="3d">3D</button>
+    </div>
+    <div id="help"></div>
     <div id="error"></div>
   </div>
 
@@ -143,7 +150,7 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
     </details>
 
     <h2>View</h2>
-    <div class="buttons">
+    <div class="buttons only3d">
       <button data-camera="front">From the bottom</button><button data-camera="side">From the side</button>
       <button data-camera="top">From the top</button>
     </div>
@@ -154,7 +161,7 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
         <option value="concrete">Concrete</option><option value="white">White</option>
       </select>
     </div>
-    <div class="row"><label for="width">Step width</label><input type="range" id="width" min="60" max="160" step="5" value="100"><output id="widthOut"></output></div>
+    <div class="row only3d"><label for="width">Step width</label><input type="range" id="width" min="60" max="160" step="5" value="100"><output id="widthOut"></output></div>
     <div class="hint">The strip is drawn in a profile under the nose of each step, shining down on the riser
       and on the step below. Screens cannot show how bright LEDs are: use Exposure to compare looks.</div>
 
@@ -214,7 +221,15 @@ const hotData = await new Promise((resolve) => (hot?.ready ? hot.ready(resolve) 
 const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || hotData?.saved || {}; } catch { return hotData?.saved || {}; } })();
 saved.settings ??= { xmas: 1 };  // the first visit opens on the Christmas looks
 saved.view ??= {};
-const save = () => { try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* storage not allowed */ } };
+// Written a moment later, once: turning the camera changes it many times a second.
+let saveTimer = 0;
+const saveNow = () => {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* storage not allowed */ }
+};
+const save = () => { saveTimer ||= setTimeout(saveNow, 300); };
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
 hot?.snapshot?.(() => ({ saved }));
 
 function setSetting(key, value) {
@@ -588,215 +603,429 @@ function showStatus() {
   showClockInputs(false);
 }
 
-// ---------------------------------------------------------------- drawing the stairs (WebGL 2)
+// ---------------------------------------------------------------- the staircase and its light
 
-const canvas = $('stairs');
-const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: false });
-if (!gl) fail('This browser has no WebGL 2, which the simulator needs to draw the stairs.');
-const floatTargets = !!gl.getExtension('EXT_color_buffer_float');
-
-// The staircase in metres. Steps rise along +z; x runs across the steps, LED 0 at x = 0.
+// In metres. Steps rise along +z; x runs across the steps, LED 0 at x = 0, which is on the
+// right for somebody going up. Each strip lies in a profile under the nose of its step.
 const RISE = 0.17, GOING = 0.28, LANDING = 1.2;
+const NOSE_OUT = 0.03;   // how far each step's nose reaches over the riser below it
+const NOSE_T = 0.04;     // how thick the nose is
+const STRIP_H = 0.008;   // the profile with the strip
+const STRIP_D = 0.016;
+const STRIP_Y = RISE - NOSE_T - STRIP_H;  // the strip above the step below it
+const STRIP_Z = NOSE_OUT / 2;             // and in front of its riser
+const BOUNCE = 11;       // light the lit steps throw back into the room
+const AMBIENT = [0.010, 0.011, 0.015];  // the house at night, nearly dark
 const MATERIALS = {
   oak: [0.62, 0.47, 0.32], walnut: [0.30, 0.20, 0.13], concrete: [0.42, 0.42, 0.40], white: [0.80, 0.79, 0.77],
 };
 
-const SCENE_SHADER = `#version 300 es
+const view = {
+  exposure: saved.view.exposure ?? 0, material: saved.view.material ?? 'oak', width: saved.view.width ?? 100,
+};
+let is3d = false;  // which view is shown
+const lightScale = () => 0.012 * Math.pow(2, view.exposure);
+const albedo = () => MATERIALS[view.material] || MATERIALS.oak;
+
+// The light every strip throws on its riser and on the step below, which no other strip
+// reaches: a small picture for each step, its rows going down the riser (closer together
+// near the strip) and then out over the step, which only the 3D view shows.
+const RISER_ROWS = 14, TREAD_ROWS = 8, ROWS = RISER_ROWS + TREAD_ROWS;
+const lit = { steps: 0, perStep: 0, width: 0, rows: 0, across: 0, version: 0, leds: null, weights: null, spans: null, data: null, total: null };
+
+function shapeLight(steps, perStep, width, rows) {
+  const across = Math.min(72, perStep * 2);
+  Object.assign(lit, { steps, perStep, width, rows, across, leds: new Uint8Array(steps * perStep * 3),
+    weights: new Float32Array(rows * across * perStep), spans: new Uint16Array(rows * across * 2),
+    data: new Float32Array(steps * rows * across * 4), total: new Float32Array(32 * 3) });
+  let at = 0;
+  for (let row = 0; row < rows; row++) {
+    const riser = row < RISER_ROWS;
+    const v = riser ? (row + 0.5) / RISER_ROWS : (row - RISER_ROWS + 0.5) / TREAD_ROWS;
+    const down = riser ? STRIP_Y * v * v : STRIP_Y;
+    const out = riser ? STRIP_Z : (GOING + NOSE_OUT) * v - STRIP_Z;
+    // Close to the strip only the nearest LEDs count: further than this, less than 0.5 % each.
+    const reach = 3.7 * Math.sqrt(down * down + out * out) / width * perStep + 1;
+    for (let a = 0; a < across; a++) {
+      const middle = (a + 0.5) / across * perStep - 0.5;
+      const from = Math.max(0, Math.floor(middle - reach)), to = Math.min(perStep, Math.ceil(middle + reach) + 1);
+      lit.spans.set([from, to], (row * across + a) * 2);
+      for (let i = from; i < to; i++) {
+        const dx = (middle - i) / perStep * width;
+        const r2 = dx * dx + down * down + out * out;
+        // Strength falls with the angle at the strip, the angle at the surface and the distance.
+        lit.weights[at++] = down * (riser ? STRIP_Z : down) / (r2 * r2);
+      }
+    }
+  }
+}
+
+// The light the lit steps throw back, as if each were one soft lamp in the middle.
+function bounceOn(y, z, ny, nz, out) {
+  out[0] = out[1] = out[2] = 0;
+  for (let j = 0; j < lit.steps; j++) {
+    const dy = (j + 0.5) * RISE - y, dz = j * GOING - 0.1 - z, r2 = dy * dy + dz * dz;
+    const k = BOUNCE * (0.35 + 0.65 * Math.max(0, (ny * dy + nz * dz) / Math.sqrt(r2 + 1e-6))) / (0.2 + r2);
+    for (let c = 0; c < 3; c++) out[c] += lit.total[j * 3 + c] * k;
+  }
+}
+
+function updateLight() {
+  const steps = fw.sim_steps(), perStep = Math.round(fw.sim_leds() / steps), width = view.width / 100;
+  const rows = is3d ? ROWS : RISER_ROWS;
+  const leds = new Uint8Array(fw.memory.buffer, fw.sim_picture(), steps * perStep * 3);
+  let changed = false;
+  if (lit.steps !== steps || lit.perStep !== perStep || lit.width !== width || lit.rows !== rows) {
+    shapeLight(steps, perStep, width, rows);
+    changed = true;
+  }
+  for (let i = 0; i < leds.length && !changed; i++) changed = leds[i] !== lit.leds[i];
+  if (!changed) return;
+  lit.leds.set(leds);
+  lit.version++;
+  lit.total.fill(0);
+  for (let i = 0; i < leds.length; i++) lit.total[Math.floor(i / 3 / perStep) * 3 + i % 3] += leds[i] / 255 / 36;
+  const { weights, spans, data, across } = lit, bounce = [0, 0, 0];
+  let to = 0;
+  for (let s = 0; s < steps; s++) {
+    const first = s * perStep * 3;
+    const dark = !lit.total[s * 3] && !lit.total[s * 3 + 1] && !lit.total[s * 3 + 2];
+    let w = 0, span = 0;
+    for (let row = 0; row < rows; row++) {
+      if (row < RISER_ROWS) bounceOn(s * RISE + STRIP_Y * (1 - ((row + 0.5) / RISER_ROWS) ** 2), s * GOING, 0, -1, bounce);
+      else bounceOn(s * RISE, s * GOING - (GOING + NOSE_OUT) * (row - RISER_ROWS + 0.5) / TREAD_ROWS, 1, 0, bounce);
+      for (let a = 0; a < across; a++, to += 4) {
+        let r = 0, g = 0, b = 0;
+        if (!dark) {
+          for (let p = first + spans[span++] * 3, end = first + spans[span++] * 3; p < end; p += 3) {
+            const k = weights[w++];
+            r += leds[p] * k; g += leds[p + 1] * k; b += leds[p + 2] * k;
+          }
+        }
+        data[to] = r / 255 + bounce[0]; data[to + 1] = g / 255 + bounce[1]; data[to + 2] = b / 255 + bounce[2]; data[to + 3] = 1;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 2D: from the front, on a plain canvas
+
+// Brightness to screen value, the same curve as in 3D (ACES, then gamma), from a table.
+const TONES = Uint8ClampedArray.from({ length: 4096 }, (_, i) => {
+  const x = (i / 1024) ** 2;
+  return 255 * Math.pow(Math.min(1, x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)), 1 / 2.2);
+});
+const tone = (x) => TONES[Math.min(4095, Math.sqrt(x) * 1024) | 0];
+
+const flat = $('flat'), pen = flat.getContext('2d');
+const patch = document.createElement('canvas'), patchPen = patch.getContext('2d');
+let patchData = null;
+
+function draw2d() {
+  const ratio = Math.min(window.devicePixelRatio || 1, 2);
+  const w = flat.clientWidth, h = flat.clientHeight;
+  if (flat.width !== Math.round(w * ratio) || flat.height !== Math.round(h * ratio)) {
+    flat.width = Math.round(w * ratio);
+    flat.height = Math.round(h * ratio);
+  }
+  const { steps, perStep, across, rows, data, leds } = lit;
+  const scale = lightScale(), wood = albedo();
+  if (patch.width !== across || patch.height !== steps * rows || !patchData) {
+    patch.width = across;
+    patch.height = steps * rows;
+    patchData = patchPen.createImageData(across, steps * rows);
+  }
+  // LED 0 is on the right, as in 3D, so every row is turned round.
+  for (let y = 0, from = 0; y < steps * rows; y++) {
+    for (let a = across - 1; a >= 0; a--, from += 4) {
+      const to = (y * across + a) * 4;
+      for (let c = 0; c < 3; c++) patchData.data[to + c] = tone(wood[c] * (data[from + c] * scale + 1.5 * AMBIENT[c]));
+      patchData.data[to + 3] = 255;
+    }
+  }
+  patchPen.putImageData(patchData, 0, 0);
+
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.fillStyle = '#08090a';
+  pen.fillRect(0, 0, w, h);
+  // Room for the clock above, the help line below and the numbers at the side. The steps get
+  // a little narrower going up, as they look from the bottom.
+  const top = 96, bottom = 36, side = 36, narrower = 0.25;
+  const wide = Math.min(w - 2 * side, (h - top - bottom) * 1.3);
+  const band = Math.max(1, Math.min((h - top - bottom) / steps, wide / 7));
+  const floor = top + (h - top - bottom + band * steps) / 2;
+  const nose = band * 0.2, bounce = [0, 0, 0];
+  pen.font = '11px system-ui, sans-serif';
+  pen.textAlign = 'right';
+  pen.textBaseline = 'middle';
+  pen.imageSmoothingEnabled = true;
+  for (let s = 0; s < steps; s++) {
+    const y = floor - band * (s + 1), width = wide * (1 - narrower * s / Math.max(steps - 1, 13));
+    const left = (w - width) / 2, pitch = width / perStep;
+    pen.drawImage(patch, 0, s * rows, across, rows, left, y + nose, width, band - nose);
+    for (let i = 0; i < perStep; i++) {
+      const at = (s * perStep + i) * 3;
+      if (!(leds[at] | leds[at + 1] | leds[at + 2])) continue;
+      const [r, g, b] = [0, 1, 2].map((c) => tone(leds[at + c] / 255 * scale * 750));
+      pen.fillStyle = `rgb(${r},${g},${b})`;
+      pen.beginPath();
+      pen.arc(left + width - (i + 0.5) * pitch, y + nose + band * 0.1, Math.min(pitch * 0.36, band * 0.09), 0, 7);
+      pen.fill();
+    }
+    // The nose reaches out over the riser, a little wider than it.
+    bounceOn((s + 1) * RISE, s * GOING - NOSE_OUT, 0, -1, bounce);
+    const front = (shade) => `rgb(${wood.map((k, c) => tone(shade * k * (bounce[c] * scale + 2.5 * AMBIENT[c]))).join()})`;
+    const lip = band * 0.08;
+    pen.fillStyle = front(0.8);
+    pen.fillRect(left - lip, y, width + 2 * lip, nose);
+    pen.fillStyle = front(2);
+    pen.fillRect(left - lip, y, width + 2 * lip, Math.max(1, nose * 0.18));
+    if (band >= 12 || s === 0 || s === steps - 1) {
+      pen.fillStyle = '#6d747c';
+      pen.fillText(s + 1, left - lip - 8, y + band * 0.55);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 3D: WebGL 2
+
+// The steps are an ordinary mesh. The light on them comes from the picture above; the light
+// on the walls and the floor is worked out in a small picture of its own ("the room"), whose
+// shadows change only with the shape of the stairs and are kept. So what a frame costs hardly
+// depends on the size of the window or on the camera.
+
+const num = (x) => x.toFixed(5);
+const CHARTS = `
 precision highp float;
 precision highp int;
-uniform vec2 uRes;
-uniform vec3 uCamPos;
-uniform mat3 uCam;
-uniform float uFocal;
 uniform int uSteps;
-uniform int uLeds;
-uniform vec3 uSize;
-uniform float uLanding;
-uniform sampler2D uLedTex;
-uniform sampler2D uGroupTex;
-uniform float uLight;
-uniform vec3 uStepAlbedo;
-uniform vec3 uStepLight[32];  // the light of each step's LEDs together, for the light they bounce
-uniform bool uDirect;
-out vec4 outColor;
+uniform float uWidth;
+const float H = ${num(RISE)}, D = ${num(GOING)};
+const float NOSE_OUT = ${num(NOSE_OUT)}, NOSE_T = ${num(NOSE_T)}, STRIP_H = ${num(STRIP_H)};
+const float CEILING = 7.0, LEFT = -8.0, FRONT = -12.0;
+// The room's picture: the wall in the lower part, the floor and the back wall above it.
+const vec2 WALL_AT = vec2(0.0), FLOOR_AT = vec2(0.0, 128.0), BACK_AT = vec2(96.0, 128.0);
+const vec2 FLOOR_SIZE = vec2(96.0, 128.0), BACK_SIZE = vec2(64.0, 64.0);
+const float WALL_ROWS = 128.0;
+float topZ() { return float(uSteps) * D + ${num(LANDING)}; }
+vec2 wallSize() { return vec2(84.0 + float(uSteps) * 20.0, WALL_ROWS); }
+// Closely spaced around 0, wider further away.
+float squeeze(float t) { return sign(t) * sqrt(abs(t)); }
+float widen(float t) { return t * abs(t); }
+// Along the wall: 20 columns a step, fewer before the stairs and on the landing.
+float wallColumn(float z) {
+  float end = float(uSteps) * D, k = float(uSteps) * 20.0;
+  if (z < -2.0) return (z - FRONT) * 1.2;
+  if (z < -0.3) return 12.0 + (z + 2.0) / 1.7 * 40.0;
+  if (z < end) return 52.0 + (z + 0.3) / (end + 0.3) * k;
+  return 52.0 + k + (z - end) / (topZ() - end) * 32.0;
+}
+float wallZ(float u) {
+  float end = float(uSteps) * D, k = float(uSteps) * 20.0;
+  if (u < 12.0) return FRONT + u / 1.2;
+  if (u < 52.0) return -2.0 + (u - 12.0) / 40.0 * 1.7;
+  if (u < 52.0 + k) return -0.3 + (u - 52.0) / k * (end + 0.3);
+  return end + (u - 52.0 - k) / 32.0 * (topZ() - end);
+}
+// Up the wall: from the line of the stairs, closely spaced near it.
+float wallFoot(float z) { return clamp(z * H / D, 0.0, float(uSteps) * H); }
+float sideColumn(float x) { return (squeeze(x) - squeeze(LEFT)) / (squeeze(uWidth) - squeeze(LEFT)); }
+float sideX(float u) { return widen(mix(squeeze(LEFT), squeeze(uWidth), u)); }
+`;
 
-const int MAX_STEPS = 32;
-const int GROUPS = 6;
-const int NEAR_SAMPLES = 48;
-const float NOSE_OUT = 0.03;   // how far each step's nose reaches over the riser below it
-const float NOSE_T = 0.04;     // how thick the nose is
-const float STRIP_H = 0.008;   // the profile with the strip, under the nose
-const float STRIP_D = 0.016;
-const float FAR = 0.5;         // further than this, a strip counts as GROUPS lamps instead of one per LED
-const vec3 WALL = vec3(0.78, 0.77, 0.75);
-const vec3 FLOOR = vec3(0.36, 0.33, 0.30);
-const vec3 AMBIENT = vec3(0.010, 0.011, 0.015);  // the house at night, nearly dark
-const float BOUNCE = 11.0;     // light the lit steps throw back into the room
+const FULL_VS = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
 
-float W, H, D, TOP_Z;
-int N;
-
+// The place in the room a pixel of its picture stands for.
+const PLACES = `
+bool place(vec2 at, out vec3 P, out vec3 n) {
+  if (at.y < WALL_ROWS) {
+    if (at.x >= wallSize().x) return false;
+    float z = wallZ(at.x), v = at.y / WALL_ROWS;
+    P = vec3(uWidth, wallFoot(z) + v * v * CEILING, z); n = vec3(-1, 0, 0);
+    return true;
+  }
+  if (at.x < BACK_AT.x) {
+    vec2 q = (at - FLOOR_AT) / FLOOR_SIZE;
+    P = vec3(sideX(q.x), 0.0, widen(mix(squeeze(FRONT), squeeze(topZ()), q.y))); n = vec3(0, 1, 0);
+    return true;
+  }
+  vec2 q = (at - BACK_AT) / BACK_SIZE;
+  if (q.x >= 1.0 || q.y >= 1.0) return false;
+  P = vec3(sideX(q.x), q.y * CEILING, topZ()); n = vec3(0, 0, -1);
+  return true;
+}
 float stripY(int j) { return float(j + 1) * H - NOSE_T - STRIP_H; }
 float stripZ(int j) { return float(j) * D - NOSE_OUT * 0.5; }
+`;
 
-struct Hit { float t; vec3 n; int mat; int step; };  // mat: 0 nothing, 1 steps, 2 strip, 3 floor, 4 wall
-
-void box(vec3 ro, vec3 inv, vec3 lo, vec3 hi, int mat, int step, inout Hit h) {
-  vec3 t0 = (lo - ro) * inv, t1 = (hi - ro) * inv;
-  vec3 a = min(t0, t1), b = max(t0, t1);
-  float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
-  if (tn < tf && tn > 0.0 && tn < h.t) {
-    h.t = tn; h.mat = mat; h.step = step;
-    vec3 s = -sign(inv);
-    h.n = tn == a.x ? vec3(s.x, 0, 0) : tn == a.y ? vec3(0, s.y, 0) : vec3(0, 0, s.z);
-  }
-}
-
-void plane(vec3 ro, vec3 rd, int axis, float at, vec3 n, vec3 lo, vec3 hi, inout Hit h) {
-  float d = rd[axis];
-  if (abs(d) < 1e-6) return;
-  float t = (at - ro[axis]) / d;
-  if (t <= 0.0 || t >= h.t || dot(rd, n) >= 0.0) return;
-  vec3 p = ro + rd * t;
-  if (any(lessThan(p, lo)) || any(greaterThan(p, hi))) return;
-  h.t = t; h.n = n; h.mat = n.y > 0.5 ? 3 : 4; h.step = -1;
-}
-
-Hit trace(vec3 ro, vec3 rd) {
-  Hit h; h.t = 1e9; h.mat = 0; h.step = -1; h.n = vec3(0);
-  vec3 inv = 1.0 / rd;
-  for (int j = 0; j < MAX_STEPS; ++j) {
-    if (j >= N) break;
-    float top = float(j + 1) * H, z0 = float(j) * D;
-    float z1 = j == N - 1 ? TOP_Z : z0 + D;
-    box(ro, inv, vec3(0.0, 0.0, z0), vec3(W, top, z1), 1, j, h);
-    box(ro, inv, vec3(0.0, top - NOSE_T, z0 - NOSE_OUT), vec3(W, top, z0), 1, j, h);
-    float zs = stripZ(j);
-    box(ro, inv, vec3(0.0, stripY(j), zs - STRIP_D * 0.5), vec3(W, top - NOSE_T, zs + STRIP_D * 0.5), 2, j, h);
-  }
-  plane(ro, rd, 1, 0.0, vec3(0, 1, 0), vec3(-8.0, -1.0, -12.0), vec3(W, 1.0, TOP_Z), h);
-  plane(ro, rd, 0, W, vec3(-1, 0, 0), vec3(W - 1.0, 0.0, -12.0), vec3(W + 1.0, 7.0, TOP_Z), h);
-  plane(ro, rd, 2, TOP_Z, vec3(0, 0, -1), vec3(-8.0, 0.0, TOP_Z - 1.0), vec3(W, 7.0, TOP_Z + 1.0), h);
-  return h;
-}
-
-// Whether the steps stand between a point of a strip and a lit point.
+// How much of four points along one strip each place sees past the steps.
+const SHADOW_FS = `#version 300 es
+${CHARTS}${PLACES}
+uniform int uStrip;
+out vec4 outColor;
 bool blocked(vec3 L, vec3 P) {
   vec3 d = P - L;
   if (abs(d.z) > 1e-5) {
-    float zlo = min(L.z, P.z), zhi = max(L.z, P.z);
-    int i0 = max(0, int(ceil(zlo / D)));
-    int i1 = min(N - 1, int(floor((zhi + NOSE_OUT) / D)));
-    for (int i = 0; i < MAX_STEPS; ++i) {
-      if (i < i0) continue;
-      if (i > i1) break;
+    int i0 = max(0, int(ceil(min(L.z, P.z) / D)));
+    int i1 = min(uSteps - 1, int(floor((max(L.z, P.z) + NOSE_OUT) / D)));
+    for (int i = i0; i <= i1; ++i) {
       float top = float(i + 1) * H, zr = float(i) * D;
       float t = (zr - L.z) / d.z;
-      if (t > 1e-3 && t < 0.999) {
-        vec3 q = L + d * t;
-        if (q.x > 0.0 && q.x < W && q.y < top - 1e-3) return true;  // a riser
-      }
+      vec3 q = L + d * t;
+      if (t > 1e-3 && t < 0.999 && q.x > 0.0 && q.x < uWidth && q.y < top - 1e-3) return true;  // a riser
       t = (zr - NOSE_OUT - L.z) / d.z;
-      if (t > 1e-3 && t < 0.999) {
-        vec3 q = L + d * t;
-        if (q.x > 0.0 && q.x < W && q.y < top && q.y > top - NOSE_T - STRIP_H) return true;  // a nose
-      }
+      q = L + d * t;
+      if (t > 1e-3 && t < 0.999 && q.x > 0.0 && q.x < uWidth && q.y < top && q.y > top - NOSE_T - STRIP_H) return true;  // a nose
     }
   }
   if (abs(d.x) > 1e-5) {  // out through the open side of the stairs
     float t = -L.x / d.x;
-    if (t > 1e-3 && t < 0.999) {
-      vec3 q = L + d * t;
-      if (q.z > 0.0 && q.z < TOP_Z) {
-        int i = min(N - 1, int(q.z / D));
-        if (q.y < float(i + 1) * H) return true;
-      }
-    }
+    vec3 q = L + d * t;
+    if (t > 1e-3 && t < 0.999 && q.z > 0.0 && q.z < topZ() && q.y < float(min(uSteps - 1, int(q.z / D)) + 1) * H) return true;
   }
   return false;
 }
+void main() {
+  vec4 seen = vec4(0.0);
+  for (int k = 0; k < 4; ++k) {  // four places in each pixel, for soft edges
+    vec3 P, n;
+    if (!place(gl_FragCoord.xy + vec2(float(k & 1), float(k >> 1)) * 0.5 - 0.25, P, n)) break;
+    if (P.y >= stripY(uStrip) - 1e-4) continue;
+    for (int q = 0; q < 4; ++q) {
+      if (!blocked(vec3((float(q) + 0.5) * 0.25 * uWidth, stripY(uStrip), stripZ(uStrip)), P + n * 1e-3)) seen[q] += 0.25;
+    }
+  }
+  outColor = seen;
+}`;
 
-float visibleAt(vec4 v, float u) {
-  float f = clamp(u * 4.0 - 0.5, 0.0, 3.0);
-  int i = int(min(f, 2.999));
-  return mix(v[i], v[i + 1], f - float(i));
-}
+const BOUNCE_GLSL = `
+uniform vec3 uStepLight[32];  // the light of each step's LEDs together
+vec3 bounceAt(vec3 P, vec3 n) {
+  vec3 sum = vec3(0);
+  for (int j = 0; j < uSteps; ++j) {
+    vec3 d = vec3(0.5 * uWidth, (float(j) + 0.5) * H, float(j) * D - 0.1) - P;
+    float r2 = dot(d, d);
+    sum += uStepLight[j] * ((0.35 + 0.65 * max(0.0, dot(n, d) * inversesqrt(r2 + 1e-6))) / (0.2 + r2));
+  }
+  return sum * ${num(BOUNCE)};
+}`;
 
-// The light falling on P (normal n) from every strip: each LED shines downwards, its
-// strength falling with the angle and the square of the distance.
-vec3 lightAt(vec3 P, vec3 n) {
-  vec3 E = vec3(0);
-  vec3 Pv = P + n * 1e-3;
-  for (int j = 0; j < MAX_STEPS; ++j) {
-    if (j >= N) break;
+// The light on the walls and the floor: each LED shines downwards, its strength falling with
+// the angle and the square of the distance. Far from a strip, six lamps stand for its LEDs.
+const ROOM_FS = `#version 300 es
+${CHARTS}
+precision highp sampler2DArray;
+${PLACES}${BOUNCE_GLSL}
+uniform sampler2D uLedTex;
+uniform sampler2D uGroupTex;
+uniform sampler2DArray uShadows;
+uniform int uLeds;
+out vec4 outColor;
+void main() {
+  vec3 P, n;
+  if (!place(gl_FragCoord.xy, P, n)) { outColor = vec4(0.0); return; }
+  vec3 E = vec3(0.0);
+  for (int j = 0; j < uSteps; ++j) {
+    vec4 seen = texelFetch(uShadows, ivec3(gl_FragCoord.xy, j), 0);
+    if (seen == vec4(0.0)) continue;
     float ys = stripY(j), zs = stripZ(j);
-    if (P.y >= ys - 1e-4) continue;
-    vec4 vis;
-    for (int q = 0; q < 4; ++q) vis[q] = blocked(vec3((float(q) + 0.5) * 0.25 * W, ys, zs), Pv) ? 0.0 : 1.0;
-    if (vis == vec4(0)) continue;
-    float dx = P.x < 0.0 ? -P.x : (P.x > W ? P.x - W : 0.0);
-    bool far = length(vec3(dx, ys - P.y, zs - P.z)) > FAR;
-    int count = far ? GROUPS : min(uLeds, NEAR_SAMPLES);
-    float spacing = W / float(count);
-    vec3 sum = vec3(0);
-    for (int s = 0; s < NEAR_SAMPLES; ++s) {
-      if (s >= count) break;
-      float x = (float(s) + 0.5) * spacing;
-      vec3 d = vec3(x, ys, zs) - P;
-      float r2 = dot(d, d);
-      float r = sqrt(r2);
-      float cs = dot(n, d) / r;
-      if (cs <= 0.0) continue;
-      float ce = (ys - P.y) / r;
+    float drop = ys - P.y;
+    if (drop <= 0.0) continue;
+    float dx = max(max(-P.x, P.x - uWidth), 0.0);
+    bool far = length(vec3(dx, drop, zs - P.z)) > 0.5;
+    int count = far ? 6 : min(uLeds, 48);
+    vec3 sum = vec3(0.0);
+    for (int s = 0; s < count; ++s) {
+      float u = (float(s) + 0.5) / float(count);
+      vec3 d = vec3(u * uWidth, ys, zs) - P;
+      float r2 = dot(d, d) + 1e-4;
+      float f = clamp(u * 4.0 - 0.5, 0.0, 2.999);
+      int i = int(f);
       vec3 c = far ? texelFetch(uGroupTex, ivec2(s, j), 0).rgb
-                   : texture(uLedTex, vec2((float(s) + 0.5) / float(count), (float(j) + 0.5) / float(N))).rgb;
-      sum += c * (ce * cs / r2 * visibleAt(vis, x / W));
+                   : textureLod(uLedTex, vec2(u, (float(j) + 0.5) / float(uSteps)), 0.0).rgb;
+      sum += c * (drop * max(0.0, dot(n, d)) / (r2 * r2) * mix(seen[i], seen[i + 1], f - float(i)));
     }
     E += sum * (float(uLeds) / float(count));
   }
-  return E;
-}
-
-// The light a lit step and riser throw back into the room, as if each were one soft lamp.
-vec3 bounceAt(vec3 P, vec3 n) {
-  vec3 sum = vec3(0);
-  for (int j = 0; j < MAX_STEPS; ++j) {
-    if (j >= N) break;
-    vec3 d = vec3(0.5 * W, (float(j) + 0.5) * H, float(j) * D - 0.1) - P;
-    float r2 = dot(d, d);
-    float facing = 0.35 + 0.65 * max(0.0, dot(n, d) * inversesqrt(r2));
-    sum += uStepLight[j] * (facing / (0.2 + r2));
-  }
-  return sum * BOUNCE;
-}
-
-vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
-
-void main() {
-  W = uSize.x; H = uSize.y; D = uSize.z; N = uSteps;
-  TOP_Z = float(N) * D + uLanding;
-  vec2 p = (gl_FragCoord.xy * 2.0 - uRes) / uRes.y;
-  vec3 rd = normalize(uCam * vec3(p, uFocal));
-  rd += vec3(equal(rd, vec3(0))) * 1e-7;
-  Hit h = trace(uCamPos, rd);
-  vec3 col = vec3(0.0);
-  if (h.mat != 0) {
-    vec3 P = uCamPos + rd * h.t;
-    if (h.mat == 2 && h.n.y < -0.5) {
-      // The strip seen through its diffuser.
-      vec3 c = texture(uLedTex, vec2(clamp(P.x / W, 0.0, 1.0), (float(h.step) + 0.5) / float(N))).rgb;
-      col = c * uLight * 1500.0 + vec3(0.02);
-    } else {
-      vec3 albedo = h.mat == 1 ? uStepAlbedo : h.mat == 2 ? vec3(0.5) : h.mat == 3 ? FLOOR : WALL;
-      col = albedo * ((lightAt(P, h.n) + bounceAt(P, h.n)) * uLight + AMBIENT);
-    }
-  }
-  outColor = uDirect ? vec4(pow(aces(col), vec3(1.0 / 2.2)), 1.0) : vec4(col, 1.0);
+  outColor = vec4(E + bounceAt(P, n), 1.0);
 }`;
 
-const QUAD_VS = `#version 300 es
-in vec2 aPos;
-void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+// What a surface of the mesh is.
+const RISER = 0, TREAD = 1, PLAIN = 2, STRIP = 3, PROFILE = 4, FLOOR = 5, WALL = 6, BACK = 7;
+
+const MESH_VS = `#version 300 es
+${CHARTS}${BOUNCE_GLSL}
+in vec3 aPos;
+in vec3 aNormal;
+in vec2 aWhat;  // the kind of surface, and the step
+uniform vec3 uCamPos;
+uniform mat3 uCam;
+uniform float uAspect;
+centroid out vec3 vP;
+centroid out vec3 vBounce;
+flat out ivec2 vWhat;
+void main() {
+  vP = aPos;
+  vWhat = ivec2(aWhat + 0.5);
+  vBounce = vWhat.x == ${PLAIN} || vWhat.x == ${PROFILE} ? bounceAt(aPos, aNormal) : vec3(0.0);
+  vec3 p = (aPos - uCamPos) * uCam;  // the camera's axes are the columns
+  const float NEAR = 0.02, FAR = 40.0, FOCAL = 1.6;
+  gl_Position = vec4(p.x * FOCAL / uAspect, p.y * FOCAL, (p.z * (FAR + NEAR) - 2.0 * FAR * NEAR) / (FAR - NEAR), p.z);
+}`;
+
+const MESH_FS = `#version 300 es
+${CHARTS}
+centroid in vec3 vP;
+centroid in vec3 vBounce;
+flat in ivec2 vWhat;
+uniform sampler2D uLedTex;
+uniform sampler2D uStepTex;
+uniform sampler2D uRoomTex;
+uniform float uLight;
+uniform vec3 uStepAlbedo;
+out vec4 outColor;
+const float RISER_ROWS = ${num(RISER_ROWS)}, TREAD_ROWS = ${num(TREAD_ROWS)};
+vec3 onStep(float strip, float row) {
+  return texture(uStepTex, vec2(vP.x / uWidth, (strip * (RISER_ROWS + TREAD_ROWS) + row) / (float(uSteps) * (RISER_ROWS + TREAD_ROWS)))).rgb;
+}
+vec3 inRoom(vec2 corner, vec2 size, vec2 at) {
+  return texture(uRoomTex, (corner + clamp(at, vec2(0.5), size - 0.5)) / vec2(textureSize(uRoomTex, 0))).rgb;
+}
+void main() {
+  int kind = vWhat.x;
+  float step = float(vWhat.y);
+  vec3 light = vBounce, albedo = uStepAlbedo;
+  if (kind == ${STRIP}) {  // the strip seen through its diffuser
+    vec3 c = texture(uLedTex, vec2(vP.x / uWidth, (step + 0.5) / float(uSteps))).rgb;
+    c *= uLight * 1500.0;
+    // Held back a little, or a strip thinner than a pixel would break into flickering dashes.
+    outColor = vec4(c / (1.0 + max(c.r, max(c.g, c.b)) / 5.0) + 0.02, 1.0);
+    return;
+  }
+  if (kind == ${RISER}) {
+    float down = clamp((step * H + ${num(STRIP_Y)} - vP.y) / ${num(STRIP_Y)}, 0.0, 1.0);
+    light = onStep(step, clamp(sqrt(down) * RISER_ROWS, 0.5, RISER_ROWS - 0.5));
+  } else if (kind == ${TREAD}) {
+    float away = (step * D - vP.z) / (D + NOSE_OUT);
+    light = onStep(step, RISER_ROWS + clamp(away * TREAD_ROWS, 0.5, TREAD_ROWS - 0.5));
+  } else if (kind == ${PROFILE}) {
+    albedo = vec3(0.5);
+  } else if (kind == ${FLOOR}) {
+    albedo = vec3(0.36, 0.33, 0.30);
+    float v = (squeeze(vP.z) - squeeze(FRONT)) / (squeeze(topZ()) - squeeze(FRONT));
+    light = inRoom(FLOOR_AT, FLOOR_SIZE, vec2(sideColumn(vP.x), v) * FLOOR_SIZE);
+  } else if (kind == ${WALL}) {
+    albedo = vec3(0.78, 0.77, 0.75);
+    float up = sqrt(clamp((vP.y - wallFoot(vP.z)) / CEILING, 0.0, 1.0));
+    light = inRoom(WALL_AT, wallSize(), vec2(wallColumn(vP.z), up * WALL_ROWS));
+  } else if (kind == ${BACK}) {
+    albedo = vec3(0.78, 0.77, 0.75);
+    light = inRoom(BACK_AT, BACK_SIZE, vec2(sideColumn(vP.x), vP.y / CEILING) * BACK_SIZE);
+  }
+  outColor = vec4(albedo * (light * uLight + vec3(${AMBIENT.map(num).join()})), 1.0);
+}`;
 
 const BRIGHT_FS = `#version 300 es
 precision highp float;
@@ -804,8 +1033,10 @@ uniform sampler2D uTex;
 uniform vec2 uRes;
 out vec4 outColor;
 void main() {
-  vec2 uv = gl_FragCoord.xy / uRes;
-  vec3 c = texture(uTex, uv).rgb;
+  // Four reads between pixels cover the 4 x 4 this one stands for, so small lights do not flicker.
+  vec2 uv = gl_FragCoord.xy / uRes, o = 0.25 / uRes;
+  vec3 c = 0.25 * (texture(uTex, uv + o).rgb + texture(uTex, uv - o).rgb
+    + texture(uTex, uv + vec2(o.x, -o.y)).rgb + texture(uTex, uv + vec2(-o.x, o.y)).rgb);
   outColor = vec4(max(c - vec3(0.6), vec3(0.0)), 1.0);
 }`;
 
@@ -839,95 +1070,280 @@ void main() {
   outColor = vec4(s + noise / 255.0, 1.0);
 }`;
 
-function program(vs, fs) {
-  const make = (type, source) => {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) fail('Shader: ' + gl.getShaderInfoLog(shader));
-    return shader;
+// The staircase as triangles: x, y, z, normal, kind, step for each corner.
+function buildMesh(steps, width) {
+  const out = [];
+  // A rectangle from `p` along `u` and `v`, cut into nu x nv parts.
+  const quad = (p, u, v, n, kind, step, nu = 1, nv = 1) => {
+    const corner = (i, j) => out.push(...p.map((c, k) => c + u[k] * i / nu + v[k] * j / nv), ...n, kind, step);
+    for (let i = 0; i < nu; i++) {
+      for (let j = 0; j < nv; j++) {
+        corner(i, j); corner(i + 1, j); corner(i + 1, j + 1);
+        corner(i, j); corner(i + 1, j + 1); corner(i, j + 1);
+      }
+    }
   };
-  const p = gl.createProgram();
-  gl.attachShader(p, make(gl.VERTEX_SHADER, vs));
-  gl.attachShader(p, make(gl.FRAGMENT_SHADER, fs));
-  gl.bindAttribLocation(p, 0, 'aPos');
-  gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) fail('Shader: ' + gl.getProgramInfoLog(p));
-  const uniforms = {};
-  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
-    const name = gl.getActiveUniform(p, i).name;
-    uniforms[name] = gl.getUniformLocation(p, name);
+  const topZ = steps * GOING + LANDING;
+  for (let j = 0; j < steps; j++) {
+    const foot = j * RISE, top = foot + RISE, z = j * GOING, last = j === steps - 1;
+    const end = last ? topZ : z + GOING, tip = z - NOSE_OUT, under = top - NOSE_T, strip = under - STRIP_H;
+    const near = z - STRIP_Z - STRIP_D / 2;
+    quad([0, foot, z], [width, 0, 0], [0, RISE, 0], [0, 0, -1], RISER, j);
+    // The strip that lights the top of a step is the next one's.
+    quad([0, top, tip], [width, 0, 0], [0, 0, end - tip], [0, 1, 0], last ? PLAIN : TREAD, j + 1, last ? 8 : 1, last ? 10 : 1);
+    quad([0, under, tip], [width, 0, 0], [0, NOSE_T, 0], [0, 0, -1], PLAIN, j, 8);
+    quad([0, under, tip], [width, 0, 0], [0, 0, NOSE_OUT], [0, -1, 0], PLAIN, j, 8);
+    quad([0, 0, z], [0, 0, end - z], [0, top, 0], [-1, 0, 0], PLAIN, j, last ? 8 : 2, 4 + j);
+    quad([0, under, tip], [0, 0, NOSE_OUT], [0, NOSE_T, 0], [-1, 0, 0], PLAIN, j);
+    quad([0, strip, near], [width, 0, 0], [0, 0, STRIP_D], [0, -1, 0], STRIP, j);
+    quad([0, strip, near], [width, 0, 0], [0, STRIP_H, 0], [0, 0, -1], PROFILE, j, 8);
+    quad([0, strip, near], [0, 0, STRIP_D], [0, STRIP_H, 0], [-1, 0, 0], PROFILE, j);
   }
-  return { p, u: uniforms };
-}
-const scene = program(QUAD_VS, SCENE_SHADER);
-const bright = program(QUAD_VS, BRIGHT_FS);
-const blur = program(QUAD_VS, BLUR_FS);
-const final = program(QUAD_VS, FINAL_FS);
-
-gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-gl.enableVertexAttribArray(0);
-gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-
-function texture(filter) {
-  const t = gl.createTexture();
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  return t;
-}
-const ledTex = texture(gl.LINEAR);
-const groupTex = texture(gl.NEAREST);
-const GROUP_COUNT = 6;
-let groups = new Float32Array(0);
-const stepLight = new Float32Array(32 * 3);
-
-function target(width, height) {
-  const tex = texture(gl.LINEAR);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, width, height, 0, gl.RGBA, gl.HALF_FLOAT, null);
-  const fb = gl.createFramebuffer();
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  return { tex, fb, width, height };
-}
-let targets = null;
-
-let renderScale = 1;
-let slowFrames = 0, quickFrames = 0;
-function adaptResolution(frameMs) {
-  if (document.hidden) return;
-  slowFrames = frameMs > 45 ? slowFrames + 1 : 0;
-  quickFrames = frameMs < 20 ? quickFrames + 1 : 0;
-  if (slowFrames > 20 && renderScale > 0.35) { renderScale *= 0.8; slowFrames = 0; }
-  if (quickFrames > 120 && renderScale < 1) { renderScale = Math.min(1, renderScale * 1.15); quickFrames = 0; }
+  quad([-8, 0, -12], [8 + width, 0, 0], [0, 0, 12], [0, 1, 0], FLOOR, 0);
+  quad([-8, 0, 0], [8, 0, 0], [0, 0, topZ], [0, 1, 0], FLOOR, 0);
+  quad([width, 0, -12], [0, 0, 12 + topZ], [0, 7, 0], [-1, 0, 0], WALL, 0);
+  quad([-8, 0, topZ], [8 + width, 0, 0], [0, 7, 0], [0, 0, -1], BACK, 0);
+  return new Float32Array(out);
 }
 
-function resize() {
-  const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * renderScale;
-  let w = Math.max(1, Math.round(canvas.clientWidth * ratio));
-  let h = Math.max(1, Math.round(canvas.clientHeight * ratio));
-  const most = 1.6e6;  // pixels: the light of every LED is worked out for each of them
-  if (w * h > most) {
-    const k = Math.sqrt(most / (w * h));
-    w = Math.round(w * k);
-    h = Math.round(h * k);
+const canvas = $('stairs');
+let renderScale = 1;  // lowered when the graphics card cannot keep up
+
+// Sets WebGL up and returns the function that draws a frame. Throws where that cannot work.
+function start3d() {
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false });
+  if (!gl) throw new Error('This browser has no WebGL 2, which the 3D view needs.');
+  if (gl.isContextLost()) throw new Error('The graphics card is not ready for the 3D view. Try again in a moment.');
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+    throw new Error('This graphics card cannot draw the 3D view.');
   }
-  if (canvas.width === w && canvas.height === h && targets) return;
-  canvas.width = w;
-  canvas.height = h;
-  if (floatTargets) {
+
+  const ATTRIBUTES = ['aPos', 'aNormal', 'aWhat'];
+  const program = (vs, fs) => {
+    const p = gl.createProgram();
+    const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(p, shader);
+      return shader;
+    });
+    ATTRIBUTES.forEach((name, i) => gl.bindAttribLocation(p, i, name));
+    gl.linkProgram(p);
+    return { p, shaders, u: {} };
+  };
+  // All are handed over first and asked about afterwards, so the driver can compile them together.
+  const programs = {
+    shadow: program(FULL_VS, SHADOW_FS), room: program(FULL_VS, ROOM_FS), mesh: program(MESH_VS, MESH_FS),
+    bright: program(FULL_VS, BRIGHT_FS), blur: program(FULL_VS, BLUR_FS), final: program(FULL_VS, FINAL_FS),
+  };
+  for (const prog of Object.values(programs)) {
+    if (!gl.getProgramParameter(prog.p, gl.LINK_STATUS)) {
+      throw new Error('3D shader: ' + (prog.shaders.map((s) => gl.getShaderInfoLog(s)).join(' ') || gl.getProgramInfoLog(prog.p)));
+    }
+    for (let i = 0; i < gl.getProgramParameter(prog.p, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(prog.p, i).name;
+      prog.u[name] = gl.getUniformLocation(prog.p, name);
+    }
+  }
+
+  const vertices = (sizes) => {
+    const array = gl.createVertexArray(), buffer = gl.createBuffer();
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const stride = sizes.reduce((a, b) => a + b) * 4;
+    let offset = 0;
+    sizes.forEach((size, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset);
+      offset += size * 4;
+    });
+    return { array, buffer, count: 0 };
+  };
+  const full = vertices([2]);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const mesh = vertices([3, 3, 2]);
+
+  const texture = (filter, kind = gl.TEXTURE_2D) => {
+    const t = gl.createTexture();
+    gl.bindTexture(kind, t);
+    gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(kind, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(kind, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const ledTex = texture(gl.LINEAR), groupTex = texture(gl.NEAREST), stepTex = texture(gl.LINEAR);
+  const target = (width, height) => {
+    const tex = texture(gl.LINEAR);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, width, height);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, width, height };
+  };
+  const freeTarget = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); };
+  const samples = Math.min(4, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [0]).slice(0, 1));
+  // The mesh is drawn with several samples a pixel, for smooth edges, and then copied to a texture.
+  const meshTarget = (width, height) => {
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const buffers = [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([format, use]) => {
+      const buffer = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, use, gl.RENDERBUFFER, buffer);
+      return buffer;
+    });
+    return { fb, buffers, width, height };
+  };
+
+  const pass = (prog, out, setup, shape = full) => {
+    gl.useProgram(prog.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
+    const w = out ? out.width : canvas.width, h = out ? out.height : canvas.height;
+    gl.viewport(0, 0, w, h);
+    if (prog.u.uRes) gl.uniform2f(prog.u.uRes, w, h);
+    if (prog.u.uSteps) gl.uniform1i(prog.u.uSteps, lit.steps);
+    if (prog.u.uWidth) gl.uniform1f(prog.u.uWidth, lit.width);
+    if (prog.u['uStepLight[0]']) gl.uniform3fv(prog.u['uStepLight[0]'], lit.total);
+    setup(prog.u);
+    gl.bindVertexArray(shape.array);
+    gl.drawArrays(gl.TRIANGLES, 0, shape.count || 3);
+  };
+  const bindTex = (unit, tex, location, kind = gl.TEXTURE_2D) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(kind, tex);
+    gl.uniform1i(location, unit);
+  };
+
+  let targets = null;
+  const resize = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * renderScale;
+    let w = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    let h = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    const k = Math.min(1, Math.sqrt(2.5e6 / (w * h)));  // no more pixels than a large screen shows well
+    w = Math.max(1, Math.round(w * k));
+    h = Math.max(1, Math.round(h * k));
+    if (canvas.width === w && canvas.height === h && targets) return;
+    canvas.width = w;
+    canvas.height = h;
+    if (targets) {
+      for (const t of [targets.scene, targets.a, targets.b]) freeTarget(t);
+      targets.mesh.buffers.forEach((b) => gl.deleteRenderbuffer(b));
+      gl.deleteFramebuffer(targets.mesh.fb);
+    }
     const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
-    targets = { scene: target(w, h), a: target(qw, qh), b: target(qw, qh) };
-  } else {
-    targets = {};
+    targets = { mesh: meshTarget(w, h), scene: target(w, h), a: target(qw, qh), b: target(qw, qh) };
+  };
+
+  // The mesh and the shadows, for the present shape of the stairs.
+  let shapeKey = '', room = null, shadows = null;
+  const reshape = () => {
+    const key = lit.steps + ' ' + lit.width;
+    if (key === shapeKey) return false;
+    shapeKey = key;
+    const data = buildMesh(lit.steps, lit.width);
+    mesh.count = data.length / 8;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    if (room) freeTarget(room);
+    if (shadows) gl.deleteTexture(shadows);
+    const width = Math.max(160, 84 + lit.steps * 20), height = 256;  // as CHARTS lays it out
+    room = target(width, height);
+    shadows = texture(gl.NEAREST, gl.TEXTURE_2D_ARRAY);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, lit.steps);
+    const fb = gl.createFramebuffer();
+    for (let j = 0; j < lit.steps; j++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, shadows, 0, j);
+      pass(programs.shadow, { fb, width, height }, (u) => gl.uniform1i(u.uStrip, j));
+    }
+    gl.deleteFramebuffer(fb);
+    return true;
+  };
+
+  const GROUP_COUNT = 6;
+  let groups = new Float32Array(0), shown = -1;
+  const upload = () => {
+    const { steps, perStep, leds, across, data } = lit;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, ledTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, perStep, steps, 0, gl.RGB, gl.UNSIGNED_BYTE, leds);
+    gl.bindTexture(gl.TEXTURE_2D, stepTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, across, steps * ROWS, 0, gl.RGBA, gl.FLOAT, data);
+    // The average colour of each sixth of every step, for light from far away.
+    if (groups.length !== GROUP_COUNT * steps * 4) groups = new Float32Array(GROUP_COUNT * steps * 4);
+    for (let s = 0; s < steps; s++) {
+      for (let g = 0; g < GROUP_COUNT; g++) {
+        const from = Math.floor(g * perStep / GROUP_COUNT), to = Math.max(from + 1, Math.floor((g + 1) * perStep / GROUP_COUNT));
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let i = from; i < to; i++) sum += leds[(s * perStep + i) * 3 + c];
+          groups[(s * GROUP_COUNT + g) * 4 + c] = sum / (255 * (to - from));
+        }
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, groupTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GROUP_COUNT, steps, 0, gl.RGBA, gl.FLOAT, groups);
+  };
+
+  return () => {
+    if (gl.isContextLost()) return;
+    resize();
+    const reshaped = reshape();
+    if (reshaped || shown !== lit.version) {
+      shown = lit.version;
+      upload();
+      pass(programs.room, room, (u) => {
+        gl.uniform1i(u.uLeds, lit.perStep);
+        bindTex(0, ledTex, u.uLedTex);
+        bindTex(1, groupTex, u.uGroupTex);
+        bindTex(2, shadows, u.uShadows, gl.TEXTURE_2D_ARRAY);
+      });
+    }
+    const cam = cameraMatrix(lit.steps, lit.width);
+    const { width, height } = targets.scene;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.mesh.fb);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    pass(programs.mesh, targets.mesh, (u) => {
+      gl.uniform3fv(u.uCamPos, cam.pos);
+      gl.uniformMatrix3fv(u.uCam, false, cam.m);
+      gl.uniform1f(u.uAspect, width / height);
+      gl.uniform1f(u.uLight, lightScale());
+      gl.uniform3fv(u.uStepAlbedo, albedo());
+      bindTex(0, ledTex, u.uLedTex);
+      bindTex(1, stepTex, u.uStepTex);
+      bindTex(2, room.tex, u.uRoomTex);
+    }, mesh);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.mesh.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.scene.fb);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    pass(programs.bright, targets.a, (u) => bindTex(0, targets.scene.tex, u.uTex));
+    for (let i = 0; i < 2; i++) {
+      pass(programs.blur, targets.b, (u) => { bindTex(0, targets.a.tex, u.uTex); gl.uniform2f(u.uDir, 1 + i, 0); });
+      pass(programs.blur, targets.a, (u) => { bindTex(0, targets.b.tex, u.uTex); gl.uniform2f(u.uDir, 0, 1 + i); });
+    }
+    pass(programs.final, null, (u) => { bindTex(0, targets.scene.tex, u.uScene); bindTex(1, targets.a.tex, u.uBloom); });
+  };
+}
+
+// On a slow graphics card the 3D picture gets fewer pixels. It never goes back up by itself:
+// going up and down again is worse to look at than a slightly softer picture.
+let slowFrames = 0;
+function adaptResolution(frameMs) {
+  slowFrames = frameMs > 40 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+  if (slowFrames > 20 && renderScale > 0.5) {
+    renderScale = Math.max(0.5, renderScale * 0.8);
+    slowFrames = 0;
   }
 }
 
-// ---- camera: turns round a point in the middle of the stairs
+// ---- the camera turns round a point in the middle of the stairs
 
 const CAMERAS = {
   front: { yaw: 0.42, pitch: 0.05, distance: 3.7 },
@@ -968,9 +1384,6 @@ canvas.addEventListener('wheel', (e) => {
   setCamera({ ...camera, distance: camera.distance * Math.exp(e.deltaY * 0.001) });
 }, { passive: false });
 
-const view = {
-  exposure: saved.view.exposure ?? 0, material: saved.view.material ?? 'oak', width: saved.view.width ?? 100,
-};
 $('exposure').value = view.exposure;
 $('material').value = view.material;
 $('width').value = view.width;
@@ -1002,83 +1415,44 @@ function cameraMatrix(steps, width) {
   return { pos, m: [...r, ...u, ...f] };
 }
 
-function uploadPicture(steps, leds) {
-  const perStep = Math.round(leds / steps);
-  const rgb = new Uint8Array(fw.memory.buffer, fw.sim_picture(), steps * perStep * 3);
-  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.bindTexture(gl.TEXTURE_2D, ledTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, perStep, steps, 0, gl.RGB, gl.UNSIGNED_BYTE, rgb);
-  // The average colour of each sixth of every step, for light from far away.
-  if (groups.length !== GROUP_COUNT * steps * 3) groups = new Float32Array(GROUP_COUNT * steps * 3);
-  for (let s = 0; s < steps; s++) {
-    for (let g = 0; g < GROUP_COUNT; g++) {
-      const from = Math.floor(g * perStep / GROUP_COUNT), to = Math.max(from + 1, Math.floor((g + 1) * perStep / GROUP_COUNT));
-      let r = 0, gr = 0, b = 0;
-      for (let i = from; i < to; i++) {
-        const at = (s * perStep + i) * 3;
-        r += rgb[at]; gr += rgb[at + 1]; b += rgb[at + 2];
-      }
-      const k = 1 / (255 * (to - from)), at = (s * GROUP_COUNT + g) * 3;
-      groups[at] = r * k; groups[at + 1] = gr * k; groups[at + 2] = b * k;
-    }
-  }
-  gl.bindTexture(gl.TEXTURE_2D, groupTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB32F, GROUP_COUNT, steps, 0, gl.RGB, gl.FLOAT, groups);
-  // All the light of a step, in units of 36 LEDs at full white.
-  stepLight.fill(0);
-  for (let s = 0; s < steps; s++) {
-    for (let g = 0; g < GROUP_COUNT; g++) {
-      for (let c = 0; c < 3; c++) stepLight[s * 3 + c] += groups[(s * GROUP_COUNT + g) * 3 + c] * perStep / GROUP_COUNT / 36;
-    }
-  }
-  return perStep;
-}
+// ---------------------------------------------------------------- 2D or 3D
 
-function pass(prog, out, setup) {
-  gl.useProgram(prog.p);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
-  const w = out ? out.width : canvas.width, h = out ? out.height : canvas.height;
-  gl.viewport(0, 0, w, h);
-  if (prog.u.uRes) gl.uniform2f(prog.u.uRes, w, h);
-  setup(prog.u);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+let draw3d = null;  // set up the first time 3D is chosen
+function setDimension(dimension) {
+  let problem = '';
+  if (dimension === '3d') {
+    try {
+      draw3d ??= start3d();
+    } catch (error) {
+      problem = error.message;
+      dimension = '2d';
+    }
+  }
+  is3d = dimension === '3d';
+  slowFrames = 0;
+  document.body.classList.toggle('flat', !is3d);
+  for (const b of document.querySelectorAll('#dimension button')) {
+    b.classList.toggle('on', b.dataset.dimension === dimension);
+    b.setAttribute('aria-pressed', b.dataset.dimension === dimension);
+  }
+  $('help').textContent = problem || (is3d ? 'Drag to look around, scroll or pinch to come closer' : 'From the front, not to scale');
+  if (!problem) {
+    saved.view.dimension = dimension;
+    save();
+  }
 }
-function bindTex(unit, tex, location) {
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, tex);
-  gl.uniform1i(location, unit);
-}
+for (const b of document.querySelectorAll('#dimension button')) b.onclick = () => setDimension(b.dataset.dimension);
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();  // so the browser gives it back
+  draw3d = null;
+  if (!is3d) return;
+  setDimension('2d');
+  $('help').textContent = 'The graphics card dropped the 3D view. Choose 3D to try again.';
+});
 
 function draw() {
-  resize();
-  const steps = fw.sim_steps(), leds = fw.sim_leds();
-  const perStep = uploadPicture(steps, leds);
-  const width = view.width / 100;
-  const cam = cameraMatrix(steps, width);
-  const light = 0.012 * Math.pow(2, view.exposure);
-  const direct = !floatTargets;
-  pass(scene, direct ? null : targets.scene, (u) => {
-    gl.uniform3fv(u.uCamPos, cam.pos);
-    gl.uniformMatrix3fv(u.uCam, false, cam.m);
-    gl.uniform1f(u.uFocal, 1.6);
-    gl.uniform1i(u.uSteps, steps);
-    gl.uniform1i(u.uLeds, perStep);
-    gl.uniform3f(u.uSize, width, RISE, GOING);
-    gl.uniform1f(u.uLanding, LANDING);
-    gl.uniform1f(u.uLight, light);
-    gl.uniform3fv(u.uStepAlbedo, MATERIALS[view.material] || MATERIALS.oak);
-    gl.uniform3fv(u['uStepLight[0]'], stepLight);
-    gl.uniform1i(u.uDirect, direct ? 1 : 0);
-    bindTex(0, ledTex, u.uLedTex);
-    bindTex(1, groupTex, u.uGroupTex);
-  });
-  if (direct) return;
-  pass(bright, targets.a, (u) => bindTex(0, targets.scene.tex, u.uTex));
-  for (let i = 0; i < 2; i++) {
-    pass(blur, targets.b, (u) => { bindTex(0, targets.a.tex, u.uTex); gl.uniform2f(u.uDir, 1 + i, 0); });
-    pass(blur, targets.a, (u) => { bindTex(0, targets.b.tex, u.uTex); gl.uniform2f(u.uDir, 0, 1 + i); });
-  }
-  pass(final, null, (u) => { bindTex(0, targets.scene.tex, u.uScene); bindTex(1, targets.a.tex, u.uBloom); });
+  updateLight();
+  if (is3d) draw3d(); else draw2d();
 }
 
 // ---------------------------------------------------------------- start
@@ -1089,12 +1463,13 @@ if (saved.view.look != null) $('look').value = saved.view.look;
 setShow(saved.view.show === 'look' ? 'look' : 'controller');
 startController();
 showClockInputs(true);
+setDimension(saved.view.dimension === '3d' ? '3d' : '2d');
 
 let last = performance.now(), carry = 0, lastStatus = 0;
 function frame(now) {
   const elapsed = Math.min(250, now - last);
   last = now;
-  adaptResolution(elapsed);
+  if (is3d && !document.hidden) adaptResolution(elapsed);
   if (!paused) {
     carry += elapsed * speed;
     const ms = Math.floor(carry);
@@ -1113,7 +1488,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.simulator = { fw, walk, pulse, setWall, setCamera, startController, setShow, draw, get renderScale() { return renderScale; } };  // for the browser console
+window.simulator = { fw, walk, pulse, setWall, setCamera, startController, setShow, setDimension, draw, get renderScale() { return renderScale; } };  // for the browser console
 </script>
 </body>
 </html>

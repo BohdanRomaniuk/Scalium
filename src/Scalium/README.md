@@ -237,26 +237,28 @@ elsewhere and never touches WLED's.
 ## Simulator
 
 `python build.py --simulator` compiles `lib/stairs` to WebAssembly and puts it in one page,
-`firmware/Scalium_<version>_simulator.html`. It opens from disk in any browser with WebGL 2,
-with no server and no internet. The engine in it is the controller's, unchanged, so walks, the
-Christmas hours, the looks and the power limit behave as on the stairs; the page plays the
-sensors, the clock and the strip, and draws the light on a staircase in 3D. The first run
-downloads the compiler, Zig, pinned in `simulator/requirements.txt`.
+`firmware/Scalium_<version>_simulator.html`. It opens from disk in any browser, with no server
+and no internet; only the 3D view needs WebGL 2. The engine in it is the controller's,
+unchanged, so walks, the Christmas hours, the looks and the power limit behave as on the stairs;
+the page plays the sensors, the clock and the strip, and draws the light on the stairs. The
+first run downloads the compiler, Zig, pinned in `simulator/requirements.txt`.
 
 | | |
 |---|---|
+| **2D / 3D** | On the picture. 2D, the default, shows the stairs from the front with every LED, not to scale. 3D is a staircase in a room, to look around: drag to turn, scroll or pinch to come closer. |
 | **Show** | What the controller shows, or one look on every step, to pick looks without waiting for them to come round. |
 | **Clock** | Date and time, in the controller's time zone (`config.h`), and how fast the clock runs. |
 | **People** | Walk up or down (0.6 s a step), or movement at one sensor. Each sensor's output stays high for 3 s, like a PIR sensor's. |
 | Settings | The same as on the page, with the same defaults. **Settings from your controller** takes over everything at once: paste what `http://scalium.local/api/settings` shows. |
-| **View** | Drag to turn round the stairs, scroll or pinch to come closer. Exposure, the material of the steps and their width. |
+| **View** | Exposure and the material of the steps; in 3D also where to look from and the width of the steps. |
 | **What happened** | The engine's decisions, worded as on the page. |
 
 What the drawing assumes: each strip lies in a profile under the nose of its step and shines
 down, on the riser below it and on the step below that; steps rise 17 cm and go 28 cm, with a
 wall on one side. The light falls off with distance and angle, the lit steps throw some back
-into the room, and steps in its way cast shadows. A screen cannot be as bright as LEDs in a dark
-stairwell, so compare looks with each other rather than with the real stairs; **Exposure**
+into the room, and steps in its way cast shadows. 2D shows only the light on the risers. On a
+slow graphics card 3D gets softer rather than slower. A screen cannot be as bright as LEDs in a
+dark stairwell, so compare looks with each other rather than with the real stairs; **Exposure**
 makes the whole picture brighter or darker.
 
 The sensors in the simulator are clean: no noise on the wires, no sensor that keeps firing. The

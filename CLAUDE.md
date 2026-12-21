@@ -14,10 +14,10 @@ overview is `README.md`; everything about the firmware is in `src/Scalium/README
   - `include/config.h` — which end is the top, current per LED, fade times, names.
   - `extra_script.py` — part of the PlatformIO build: the version from `version.txt`, and the
     full flash image (`firmware/Scalium_<version>_full.bin`, written at `0x0`).
-  - `simulator/` — the engine in a browser: `sim.cpp` drives `lib/stairs` like `main.cpp`
-    does and is compiled to WebAssembly with Zig; `index.html` plays the sensors and the clock
-    and draws the stairs with WebGL 2. `build.py --simulator` puts both into one page,
-    `firmware/Scalium_<version>_simulator.html`.
+  - `simulator/` — the engine in a browser: `sim.cpp` drives `lib/stairs` like `main.cpp` does
+    and is compiled to WebAssembly with Zig; `index.html` plays the sensors and the clock and
+    draws the stairs in 2D (a plain canvas, the default) or 3D (WebGL 2). `build.py --simulator`
+    puts both into one page, `firmware/Scalium_<version>_simulator.html`.
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
   submodule.
 - `docs/` — logo and README pictures.

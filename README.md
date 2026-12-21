@@ -103,12 +103,13 @@ step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
 ### Simulator
 
 <p align="center">
-  <img src="docs/simulator.jpg" alt="The simulator: fourteen steps lit with the Party look, the light falling on the steps and the wall">
+  <img src="docs/simulator.jpg" alt="The simulator showing the Party look: on the left in 2D, every LED on fourteen steps seen from the front; on the right in 3D, the light falling on the steps and the wall">
 </p>
 
-The firmware's own engine, compiled to WebAssembly, in a browser: a staircase drawn in 3D, a
-clock, people walking up and down, every setting, and the light each strip throws on the step
-below it and on the wall. Walks, the Christmas hours and every look behave as on the
+The firmware's own engine, compiled to WebAssembly, in a browser: the staircase, a clock, people
+walking up and down and every setting. It opens in 2D, with every LED seen from the front; the
+**2D / 3D** switch turns it into a staircase to look around, with the light each strip throws on
+the step below it and on the wall. Walks, the Christmas hours and every look behave as on the
 controller. `python build.py --simulator` makes it, one page that opens from disk. See
 [Simulator](src/Scalium/README.md#simulator).
 

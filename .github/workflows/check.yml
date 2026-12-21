@@ -26,7 +26,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: src/Scalium/requirements.txt
+          cache-dependency-path: |
+            src/Scalium/requirements.txt
+            src/Scalium/simulator/requirements.txt
 
       - name: Cache PlatformIO packages
         uses: actions/cache@v4
@@ -37,9 +39,14 @@ jobs:
       - name: Tests on the PC, then the ESP32 build
         run: python build.py --test
 
+      - name: Simulator
+        run: python build.py --simulator
+
       - name: Keep the firmware
         uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: src/Scalium/firmware/*.bin
+          path: |
+            src/Scalium/firmware/*.bin
+            src/Scalium/firmware/*_simulator.html
           if-no-files-found: error

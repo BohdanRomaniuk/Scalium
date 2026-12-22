@@ -28,7 +28,7 @@ struct EngineConfig {
   Layout layout;
   PowerModel power;  // power.supplyMa is replaced by the "supplyMa" setting
   uint16_t frameMs = 20;            // time between two pictures
-  uint16_t fadeInMs = 400;          // a step coming on
+  uint16_t fadeInMs = 150;          // a step coming on
   uint16_t fadeOutMs = 700;         // a step going off behind a walker
   uint16_t timeoutFadeMs = 2500;    // steps going off together: after a timeout, or when nobody is under the stairs any more
   uint16_t christmasBlendMs = 3000; // one Christmas look blending into the next
@@ -141,7 +141,7 @@ class Engine {
  private:
   void updateNight(const EngineInput& input);
   void decideArming(const EngineInput& input);
-  void updateUnderStairs(uint32_t nowMs, bool testing);
+  void updateUnderStairs(uint32_t nowMs, bool mayStart, bool afterDark, bool testing);
   bool underStep(uint8_t step) const;
   void beginChristmas(uint32_t nowMs);
   void endChristmas(uint32_t nowMs);
@@ -149,7 +149,8 @@ class Engine {
   void drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb);
   float christmasBrightness() const;
   void chooseLook(uint32_t nowMs);
-  void record(const WalkEvent& event);
+  bool justWentDark(uint32_t nowMs) const;
+  void record(WalkEvent event, bool afterDark);
 
   EngineConfig config_;
   Settings settings_;
@@ -203,6 +204,10 @@ class Engine {
 
   EventRecord events_[kMaxEventRecords];  // a ring; the newest is at (eventsLogged_ - 1) % size
   uint32_t eventsLogged_ = 0;
+
+  // When the picture last went completely dark after being lit; see justWentDark().
+  bool wentDark_ = false;
+  uint32_t darkSinceMs_ = 0;
 
   bool drawnOnce_ = false;
   uint32_t lastFrameMs_ = 0;

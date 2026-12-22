@@ -70,10 +70,13 @@ void Engine::update(const EngineInput& input) {
   if (input.testLast) sensors_[uint8_t(SensorId::Last)].simulate();
   if (input.testUnder) sensors_[uint8_t(SensorId::Under)].simulate();
 
+  // While the stairs are dark and still the strip makes no interference, so the sensors
+  // are believed sooner: that is when somebody waits for the first light.
+  const bool quiet = renderer_.dark() && !justWentDark(nowMs);
   const bool swap = settings_.get(Setting::SwapSensors) != 0;
-  sensors_[uint8_t(SensorId::First)].update(swap ? input.pinLast : input.pinFirst, nowMs);
-  sensors_[uint8_t(SensorId::Last)].update(swap ? input.pinFirst : input.pinLast, nowMs);
-  sensors_[uint8_t(SensorId::Under)].update(input.pinUnder, nowMs);
+  sensors_[uint8_t(SensorId::First)].update(swap ? input.pinLast : input.pinFirst, nowMs, quiet);
+  sensors_[uint8_t(SensorId::Last)].update(swap ? input.pinFirst : input.pinLast, nowMs, quiet);
+  sensors_[uint8_t(SensorId::Under)].update(input.pinUnder, nowMs, quiet);
 
   const Mode mode = settings_.mode();
   const uint8_t steps = config_.layout.steps;
@@ -90,11 +93,16 @@ void Engine::update(const EngineInput& input) {
     return;
   }
 
+  // Right after the stairs have gone dark a sensor may not light them again: the strip's
+  // current switching off can make a sensor wire report movement that was never there,
+  // and the stairs would light up again and again on their own.
+  const bool afterDark = armed_ && justWentDark(nowMs);
+  const bool mayStart = armed_ && !afterDark;
   const MotionSensor& first = sensors_[uint8_t(SensorId::First)];
   const MotionSensor& last = sensors_[uint8_t(SensorId::Last)];
-  walk_.update(nowMs, {first.active(), first.triggered()}, {last.active(), last.triggered()}, armed_ || testing);
-  for (uint8_t i = 0; i < walk_.newEventCount(); ++i) record(walk_.newEvent(i));
-  updateUnderStairs(nowMs, input.testUnder);
+  walk_.update(nowMs, {first.active(), first.triggered()}, {last.active(), last.triggered()}, mayStart || testing);
+  for (uint8_t i = 0; i < walk_.newEventCount(); ++i) record(walk_.newEvent(i), afterDark);
+  updateUnderStairs(nowMs, mayStart, afterDark, input.testUnder);
 
   for (uint8_t i = 0; i < steps; ++i) {
     const bool byWalk = walk_.lit()[i];
@@ -114,26 +122,26 @@ void Engine::update(const EngineInput& input) {
 // The sensor under the stairs lights the steps above it, the top ones, for as long as it
 // sees movement and a while after. Walks over the stairs are not affected: a step that
 // either of them wants lit is lit.
-void Engine::updateUnderStairs(uint32_t nowMs, bool testing) {
+void Engine::updateUnderStairs(uint32_t nowMs, bool mayStart, bool afterDark, bool testing) {
   if (settings_.get(Setting::UnderSensor) == 0) {
     underActive_ = false;
     return;
   }
   const MotionSensor& sensor = sensors_[uint8_t(SensorId::Under)];
   if (sensor.triggered()) {
-    if (armed_ || testing) {
-      if (!underActive_) record({WalkEventType::UnderLit, config_.top, 0});
+    if (mayStart || testing) {
+      if (!underActive_) record({WalkEventType::UnderLit, config_.top, 0}, false);
       underActive_ = true;
       underLastMs_ = nowMs;
     } else {
-      record({WalkEventType::Ignored, config_.top, 0});
+      record({WalkEventType::Ignored, config_.top, 0}, afterDark);
     }
   }
   if (!underActive_) return;
   if (sensor.active()) underLastMs_ = nowMs;
   if (nowMs - underLastMs_ >= uint32_t(settings_.get(Setting::UnderTimeoutS)) * 1000u) {
     underActive_ = false;
-    record({WalkEventType::UnderDark, config_.top, 0});
+    record({WalkEventType::UnderDark, config_.top, 0}, false);
   }
 }
 
@@ -144,13 +152,22 @@ bool Engine::underStep(uint8_t step) const {
   return config_.top == End::Last ? int32_t(step) >= steps - count : int32_t(step) < count;
 }
 
-// Add a decision to the list for the web page.
-void Engine::record(const WalkEvent& event) {
-  if (event.type == WalkEventType::Ignored && eventsLogged_ > 0) {
+// True for a short while (the darkLockMs setting) after the picture went completely dark.
+bool Engine::justWentDark(uint32_t nowMs) const {
+  const uint32_t lockMs = uint32_t(settings_.get(Setting::DarkLockMs));
+  return wentDark_ && renderer_.dark() && nowMs - darkSinceMs_ < lockMs;
+}
+
+// Add a decision to the list for the web page. `afterDark`: movement it ignores was ignored
+// because the stairs had only just gone dark, not because they rest.
+void Engine::record(WalkEvent event, bool afterDark) {
+  if (afterDark && event.type == WalkEventType::Ignored) event.type = WalkEventType::AfterDark;
+  const bool counted = event.type == WalkEventType::Ignored || event.type == WalkEventType::AfterDark;
+  if (counted && eventsLogged_ > 0) {
     // By day the sensors fire all the time. One line that counts them is enough, and it
     // leaves the lines of the night before in the list.
     EventRecord& newest = events_[(eventsLogged_ - 1) % kMaxEventRecords];
-    if (newest.type == WalkEventType::Ignored) {
+    if (newest.type == event.type) {
       newest.atMs = uptimeMs_;
       newest.end = event.end;
       if (newest.count < UINT16_MAX) ++newest.count;
@@ -161,7 +178,7 @@ void Engine::record(const WalkEvent& event) {
   slot.atMs = uptimeMs_;
   slot.type = event.type;
   slot.end = event.end;
-  slot.count = event.type == WalkEventType::Ignored ? 1 : event.waitingFor;
+  slot.count = counted ? 1 : event.waitingFor;
   ++eventsLogged_;
 }
 
@@ -251,11 +268,11 @@ void Engine::beginChristmas(uint32_t nowMs) {
   christmasShareDue_ = true;
   walk_.reset();
   underActive_ = false;
-  record({WalkEventType::ChristmasBegan, End::First, 0});
+  record({WalkEventType::ChristmasBegan, End::First, 0}, false);
 }
 
 void Engine::endChristmas(uint32_t nowMs) {
-  record({WalkEventType::ChristmasEnded, End::First, 0});
+  record({WalkEventType::ChristmasEnded, End::First, 0}, false);
   // The steps go dark slowly, all together. At night they first stay lit until nobody has
   // moved for a while: there may be somebody on the stairs at the very minute.
   for (bool& slow : slowFade_) slow = true;
@@ -297,7 +314,14 @@ void Engine::chooseLook(uint32_t nowMs) {
 }
 
 bool Engine::frameDue(uint32_t nowMs) const {
-  return !drawnOnce_ || nowMs - lastFrameMs_ >= config_.frameMs;
+  if (!drawnOnce_ || nowMs - lastFrameMs_ >= config_.frameMs) return true;
+  // Dark stairs told to light: the first picture goes out at once, not at the next tick.
+  if (renderer_.dark()) {
+    for (uint8_t i = 0; i < config_.layout.steps; ++i) {
+      if (lit_[i]) return true;
+    }
+  }
+  return false;
 }
 
 bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
@@ -310,6 +334,10 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
   renderer_.advanceEach(lit_, elapsed, config_.fadeInMs, fadeOut_);
 
   const bool dark = renderer_.dark();
+  if (dark && !wasDark) {
+    wentDark_ = true;
+    darkSinceMs_ = nowMs;
+  }
   if (dark && !christmasNow_) christmasShown_ = false;  // the Christmas picture has faded out
   const bool refreshDue = !drawnOnce_ || nowMs - lastSentMs_ >= kDarkRefreshEveryMs;
   drawnOnce_ = true;

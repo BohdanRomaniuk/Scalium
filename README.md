@@ -39,14 +39,18 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 
 ## Features
 
-- **Follows the walker.** The steps light one after another from the sensor you passed, and go
-  dark behind you 3 seconds after you reach the other end.
+- **Follows the walker.** The steps light one after another from the sensor you passed, the
+  first one the moment it sees you, and go dark behind you as you reach the other end (the
+  wait is set on the page).
 - **Never leaves anyone in the dark.** Two people from both ends, somebody turning back, a
   follower: whenever the sensors do not add up to one person walking one way, the stairs stay
   lit and switch off by a timer.
+- **Not fooled by a noisy wire.** Short blips on a sensor wire are ignored, and right after
+  going dark the stairs do not light up again by themselves.
 - **Only at night.** Sunrise and sunset are worked out on the controller for where you live,
   to the very minutes WLED shows.
-- **Calm, warm looks.** Eight looks in warm white, gold and amber, another one on every walk.
+- **Calm, warm looks.** Eight looks in warm white, gold and amber: one you choose, or another
+  one on every walk.
   Nothing blinks; no LED changes faster than a slow breath.
 - **Christmas mode.** Every day between two times you choose, or from sunset, all steps glow
   with twelve colourful looks taking turns, and walking makes no difference.
@@ -71,19 +75,20 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
 ## How it works
 
 Somebody passes the sensor at the first step at 0.5 s and the one at the last step six seconds
-later (`#` lit, `+` and `-` fading, `.` dark; printed by the tests):
+later, with a 3 s wait after the far sensor (`#` lit, `+` and `-` fading, `.` dark; printed by
+the tests):
 
 ```
    time  first step ........ last step
   0.50s  [..............]            sensor at the first step fires
-  1.00s  [##+-..........]            steps come on 0.1 s apart, each fading in over 0.4 s
-  1.50s  [#######+-.....]
-  2.25s  [##############]
+  0.75s  [##-...........]            the first step lights at once, the rest 0.1 s apart
+  1.25s  [#######-......]            each fading in over 0.15 s
+  2.00s  [##############]
   6.50s  [##############]            sensor at the last step fires: wait 3 s
   9.75s  [+#############]            going dark from the end where the walk began
- 10.75s  [...--#########]            0.22 s apart, each fading out over 0.7 s
+ 10.75s  [...-+#########]            0.22 s apart, each fading out over 0.7 s
  11.75s  [........-+####]
- 13.00s  [..............]
+ 13.00s  [.............-]
 ```
 
 Each step opens from its middle towards its two ends, like a pool of light. Every case that is

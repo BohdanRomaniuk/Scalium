@@ -2,7 +2,7 @@
 
 namespace stairs {
 
-void MotionSensor::update(bool rawHigh, uint32_t nowMs) {
+void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
   triggered_ = false;
   raw_ = rawHigh;
 
@@ -20,15 +20,16 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs) {
   // pin has disagreed for long enough, the filtered level follows it.
   if (rawHigh == high_) {
     stableSinceMs_ = nowMs;
-  } else if (nowMs - stableSinceMs_ >= (rawHigh ? timing_.onMs : timing_.offMs)) {
+  } else if (nowMs - stableSinceMs_ >= (rawHigh ? (quiet ? timing_.quietOnMs : timing_.onMs) : timing_.offMs)) {
     high_ = rawHigh;
     if (high_) {
       highSinceMs_ = nowMs;
+      believedAfterMs_ = uint16_t(nowMs - stableSinceMs_);
       triggered_ = true;
     } else {
-      // From when the pin really went high (onMs before it was believed) to when it
-      // really went low (stableSinceMs_).
-      lastPulseMs_ = stableSinceMs_ - highSinceMs_ + timing_.onMs;
+      // From when the pin really went high (believedAfterMs_ before it was believed) to
+      // when it really went low (stableSinceMs_).
+      lastPulseMs_ = stableSinceMs_ - highSinceMs_ + believedAfterMs_;
       stuck_ = false;
     }
     stableSinceMs_ = nowMs;

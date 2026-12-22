@@ -24,8 +24,8 @@ const int64_t kDay = daysFromCivil(2026, 12, 8) * 86400 + 10 * 3600;    // 10:00
 // time zone rule in config.h works this out, summer time included.)
 int16_t lvivMinute(int64_t utc) { return int16_t(((utc / 60 + 120) % 1440 + 1440) % 1440); }
 
-// The wait after the far sensor on a new controller.
-const uint32_t kExitDelayMs = uint32_t(Settings().get(Setting::ExitDelayMs));
+// The wait after the far sensor in these tests (see Rig).
+constexpr uint32_t kExitDelayMs = 3000;
 
 EngineConfig makeConfig() {
   EngineConfig config;
@@ -39,8 +39,19 @@ class Rig {
  public:
   // The tests look at the colours of one look, Warm white, unless they say otherwise; the
   // look changing from walk to walk has its own test.
+  // The expected colours, currents and times below were worked out for these settings,
+  // whatever a new controller starts with.
   explicit Rig(int64_t utcAtStart = kNight) : engine_(makeConfig()), utcAtStart_(utcAtStart), rgb_(kLeds * 3, 0) {
     settings.set(Setting::RotateEffects, 0);
+    settings.set(Setting::Effect, int32_t(EffectId::WarmWhite));
+    settings.set(Setting::Brightness, 12);
+    settings.set(Setting::Warmth, 50);
+    settings.set(Setting::OffStepMs, 220);
+    settings.set(Setting::ExitDelayMs, int32_t(kExitDelayMs));
+    settings.set(Setting::SupplyMa, 3000);
+    settings.set(Setting::ChristmasStart, 960);
+    settings.set(Setting::ChristmasBright, 25);
+    settings.set(Setting::DarkLockMs, 0);  // tested on its own
     apply();
   }
 
@@ -159,7 +170,7 @@ void test_walk_at_night_lights_the_strip() {
   TEST_ASSERT_TRUE(rig.state().armed);
 
   // 100 ms after the sensor fires the first step is already glowing.
-  rig.runUntil(1140);
+  rig.runUntil(1100 + kSensorOnMs);
   TEST_ASSERT_TRUE(rig.glow(0) > 0.0f);
   TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(6));
 
@@ -168,9 +179,9 @@ void test_walk_at_night_lights_the_strip() {
   TEST_ASSERT_EQUAL(int(Phase::Active), int(rig.state().phase));
   TEST_ASSERT_EQUAL(0x3FFF, rig.state().litMask);
 
-  // Far sensor at 8.04 s, switch-off 3 s later, last step told to go off 13 x 0.22 s after
-  // that and faded out 0.7 s later.
-  const uint32_t offMs = 8040 + kExitDelayMs;
+  // Far sensor believed at 8 s + kSensorOnMs, switch-off 3 s later, last step told to go
+  // off 13 x 0.22 s after that and faded out 0.7 s later.
+  const uint32_t offMs = 8000 + kSensorOnMs + kExitDelayMs;
   rig.runUntil(offMs - 140);
   for (uint8_t s = 0; s < kSteps; ++s) TEST_ASSERT_TRUE(rig.glow(s) > 29.0f);
   rig.runUntil(offMs + 1460);
@@ -328,13 +339,66 @@ void test_decisions_are_listed_newest_first() {
   TEST_ASSERT_EQUAL(0, state.events[1].count);
   TEST_ASSERT_EQUAL(int(WalkEventType::Started), int(state.events[2].type));
   TEST_ASSERT_EQUAL(int(End::First), int(state.events[2].end));
-  // Times: a sensor is believed once it has been high for 40 ms; then the 3 s wait.
-  TEST_ASSERT_UINT64_WITHIN(1, 1040, state.events[2].atMs);
-  TEST_ASSERT_UINT64_WITHIN(1, 8040, state.events[1].atMs);
-  TEST_ASSERT_UINT64_WITHIN(1, 8040 + kExitDelayMs, state.events[0].atMs);
+  // Times: a sensor is believed once it has been high for kSensorQuietOnMs while the
+  // stairs are dark, kSensorOnMs while they are lit; then the wait.
+  TEST_ASSERT_UINT64_WITHIN(1, 1000 + kSensorQuietOnMs, state.events[2].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 8000 + kSensorOnMs, state.events[1].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 8000 + kSensorOnMs + kExitDelayMs, state.events[0].atMs);
   TEST_ASSERT_UINT64_WITHIN(2, 20000, state.uptimeMs);
   TEST_ASSERT_UINT32_WITHIN(10, 3600, state.sensor[0].lastPulseMs);
   TEST_ASSERT_UINT32_WITHIN(10, 3000, state.sensor[1].lastPulseMs);
+}
+
+// A walk from the first step to the last; returns when the stairs have gone dark again.
+uint32_t walkUpAndGoDark(Rig& rig) {
+  rig.pulse(End::First, 1000, 3000);
+  rig.pulse(End::Last, 8000, 2000);
+  rig.runUntil(14000);
+  TEST_ASSERT_FALSE(rig.allDark());
+  while (!rig.allDark() && rig.now() < 20000) rig.runUntil(rig.now() + 1);
+  TEST_ASSERT_TRUE(rig.allDark());
+  return rig.now();
+}
+
+// The strip's current switching off can make a sensor wire report movement: right after
+// going dark the stairs do not light up again on their own.
+void test_sensors_rest_right_after_going_dark() {
+  Rig rig;
+  rig.settings.set(Setting::DarkLockMs, 3000);
+  rig.apply();
+  const uint32_t darkMs = walkUpAndGoDark(rig);
+
+  rig.pulse(End::First, darkMs + 500, 3000);  // a false trigger
+  rig.runUntil(darkMs + 2500);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_EQUAL(int(WalkEventType::AfterDark), int(rig.state().events[0].type));
+  TEST_ASSERT_EQUAL(1, rig.state().events[0].count);
+  TEST_ASSERT_EQUAL(1u, rig.state().walks);
+
+  // Once the moment has passed, movement lights the stairs as always.
+  rig.pulse(End::Last, darkMs + 4000, 3000);
+  rig.runUntil(darkMs + 4500);
+  TEST_ASSERT_TRUE(rig.glow(13) > 0.0f);
+  TEST_ASSERT_EQUAL(2u, rig.state().walks);
+}
+
+void test_a_test_trigger_works_right_after_going_dark() {
+  Rig rig;
+  rig.settings.set(Setting::DarkLockMs, 3000);
+  rig.apply();
+  const uint32_t darkMs = walkUpAndGoDark(rig);
+  rig.runUntil(darkMs + 500);
+  rig.test(End::First);
+  rig.runUntil(darkMs + 700);
+  TEST_ASSERT_TRUE(rig.glow(0) > 0.0f);
+}
+
+void test_no_rest_after_dark_when_switched_off() {
+  Rig rig;  // DarkLockMs 0
+  const uint32_t darkMs = walkUpAndGoDark(rig);
+  rig.pulse(End::First, darkMs + 200, 3000);
+  rig.runUntil(darkMs + 200 + kSensorOnMs + 100);
+  TEST_ASSERT_TRUE(rig.glow(0) > 0.0f);
 }
 
 // By day the sensors fire all the time. That must not push last night out of the list.
@@ -350,7 +414,7 @@ void test_daytime_movement_takes_one_line() {
   TEST_ASSERT_EQUAL(4, state.eventCount);
   TEST_ASSERT_EQUAL(int(WalkEventType::Ignored), int(state.events[0].type));
   TEST_ASSERT_EQUAL(50, state.events[0].count);
-  TEST_ASSERT_UINT64_WITHIN(1, 217040, state.events[0].atMs);  // time of the latest one
+  TEST_ASSERT_UINT64_WITHIN(1, 217000 + kSensorQuietOnMs, state.events[0].atMs);  // time of the latest one
   TEST_ASSERT_EQUAL(int(WalkEventType::GoingDark), int(state.events[1].type));
   TEST_ASSERT_EQUAL(int(WalkEventType::Started), int(state.events[3].type));
 }
@@ -365,7 +429,7 @@ void test_only_the_latest_decisions_are_kept() {
   const EngineState state = rig.state();  // 36 decisions were taken
   TEST_ASSERT_EQUAL(kMaxEventRecords, state.eventCount);
   TEST_ASSERT_EQUAL(int(WalkEventType::GoingDark), int(state.events[0].type));
-  TEST_ASSERT_UINT64_WITHIN(1, 11 * 20000 + 8040 + kExitDelayMs, state.events[0].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 11 * 20000 + 8000 + kSensorOnMs + kExitDelayMs, state.events[0].atMs);
   for (uint8_t i = 1; i < state.eventCount; ++i) {
     TEST_ASSERT_TRUE(state.events[i].atMs < state.events[i - 1].atMs);
   }
@@ -421,7 +485,7 @@ void test_swapped_sensors() {
 
 void test_effect_rotation() {
   Rig rig;
-  TEST_ASSERT_EQUAL(1, Settings().get(Setting::RotateEffects));  // on for a new controller
+  TEST_ASSERT_EQUAL(0, Settings().get(Setting::RotateEffects));  // off for a new controller
   rig.settings.set(Setting::RotateEffects, 1);
   rig.apply();
   uint8_t previous = uint8_t(rig.state().effect);
@@ -485,7 +549,7 @@ void test_under_stairs_lights_the_top_steps() {
   TEST_ASSERT_EQUAL(2, state.eventCount);
   TEST_ASSERT_EQUAL(int(WalkEventType::UnderDark), int(state.events[0].type));
   TEST_ASSERT_EQUAL(int(WalkEventType::UnderLit), int(state.events[1].type));
-  TEST_ASSERT_UINT64_WITHIN(1, 1040, state.events[1].atMs);
+  TEST_ASSERT_UINT64_WITHIN(1, 1000 + kSensorQuietOnMs, state.events[1].atMs);
   TEST_ASSERT_UINT64_WITHIN(2, 13150, state.events[0].atMs);
 }
 
@@ -717,10 +781,10 @@ void test_pictures_are_only_sent_when_needed() {
   rig.pulse(End::Last, 36000, 2000);
   // Lit from 30.04 s until the last step has faded out after the switch-off, at 50
   // pictures a second.
-  const uint32_t darkMs = 36040 + kExitDelayMs + 13 * 220 + 700;
+  const uint32_t darkMs = 36000 + kSensorOnMs + kExitDelayMs + 13 * 220 + 700;
   rig.runUntil(darkMs + 1000);
   TEST_ASSERT_TRUE(rig.allDark());
-  TEST_ASSERT_INT_WITHIN(15, int(darkMs - 30040) / 20, rig.picturesSent() - before);
+  TEST_ASSERT_INT_WITHIN(15, int(darkMs - 30000 - kSensorOnMs) / 20, rig.picturesSent() - before);
 }
 
 void test_power_stays_within_the_supply_for_every_effect() {
@@ -817,6 +881,21 @@ void test_brightness_is_steady_during_a_walk() {
   TEST_ASSERT_EQUAL_FLOAT(0.05f, rig.state().brightnessShown);
 }
 
+// Somebody stepping on the dark stairs sees the first step light at once: the sensor is
+// believed after kSensorQuietOnMs, the picture goes out straight away and the step is past
+// half brightness a tenth of a second later. Before the sensor has said anything, nothing.
+void test_first_light_follows_the_sensor_at_once() {
+  Rig rig;
+  rig.pulse(End::First, 1000, 3000);
+  rig.runUntil(1000 + kSensorQuietOnMs - 2);
+  TEST_ASSERT_TRUE(rig.allDark());
+  rig.runUntil(1000 + kSensorQuietOnMs + 40);
+  TEST_ASSERT_TRUE(rig.glow(0) > 0.0f);
+  rig.runUntil(1000 + kSensorQuietOnMs + 100);
+  TEST_ASSERT_TRUE(rig.glow(0) > 15.0f);  // half of full brightness at the default 12 %
+  TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(1));
+}
+
 // The point of the whole thing. A person takes half a second per step. The step under
 // their feet must be lit from a third of a second after the sensor sees them; from 0.7 s
 // on, the two steps ahead must be lit as well; and when the lights go out they must go
@@ -894,6 +973,9 @@ int main() {
   RUN_TEST(test_kept_timetable_never_disagrees_with_the_sun);
   RUN_TEST(test_without_a_clock);
   RUN_TEST(test_decisions_are_listed_newest_first);
+  RUN_TEST(test_sensors_rest_right_after_going_dark);
+  RUN_TEST(test_a_test_trigger_works_right_after_going_dark);
+  RUN_TEST(test_no_rest_after_dark_when_switched_off);
   RUN_TEST(test_daytime_movement_takes_one_line);
   RUN_TEST(test_only_the_latest_decisions_are_kept);
   RUN_TEST(test_modes);
@@ -914,6 +996,7 @@ int main() {
   RUN_TEST(test_power_stays_within_the_supply_for_every_effect);
   RUN_TEST(test_the_power_supply_setting_moves_the_limit);
   RUN_TEST(test_brightness_is_steady_during_a_walk);
+  RUN_TEST(test_first_light_follows_the_sensor_at_once);
   RUN_TEST(test_walker_going_up_is_never_in_the_dark);
   RUN_TEST(test_walker_going_down_is_never_in_the_dark);
   RUN_TEST(test_print_a_walk);

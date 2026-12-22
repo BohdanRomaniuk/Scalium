@@ -18,15 +18,16 @@ enum class Mode : uint8_t {
 // one small piece of code each. Keys must stay at 15 characters or fewer (storage limit).
 #define STAIRS_SETTINGS(X)                                                                  \
   X(Mode,            "mode",         0,        3,       0)  /* see enum Mode              */ \
-  X(Effect,          "effect",       0,        7,       0)  /* see enum EffectId          */ \
-  X(RotateEffects,   "rotate",       0,        1,       1)  /* 1: another look on each walk */ \
-  X(Brightness,      "brightness",   1,        100,     12) /* percent                    */ \
-  X(Warmth,          "warmth",       0,        100,     50) /* percent, Warm White only   */ \
+  X(Effect,          "effect",       0,        7,       5)  /* see enum EffectId: Lava    */ \
+  X(RotateEffects,   "rotate",       0,        1,       0)  /* 1: another look on each walk */ \
+  X(Brightness,      "brightness",   1,        100,     33) /* percent                    */ \
+  X(Warmth,          "warmth",       0,        100,     85) /* percent, Warm White only   */ \
   X(OnStepMs,        "onStepMs",     20,       1000,    100)                                 \
-  X(OffStepMs,       "offStepMs",    20,       1000,    220)                                 \
-  X(ExitDelayMs,     "exitDelayMs",  0,        30000,   3000)                                \
+  X(OffStepMs,       "offStepMs",    20,       1000,    150)                                 \
+  X(ExitDelayMs,     "exitDelayMs",  0,        30000,   5000)                                \
   X(IdleTimeoutS,    "idleTimeoutS", 5,        600,     10)                                  \
   X(MinTraverseMs,   "minTravMs",    0,        10000,   2000)                                \
+  X(DarkLockMs,      "darkLockMs",   0,        10000,   3000) /* sensors cannot start a walk this soon after the stairs went dark */ \
   X(QuickOff,        "quickOff",     0,        1,       1)  /* 0: far sensor does not end a walk */ \
   X(SwapSensors,     "swapSensors",  0,        1,       0)  /* 1: the two sensors change roles   */ \
   X(SunsetShiftMin,  "sunsetShift",  -180,     180,     0)  /* minutes, negative = earlier */ \
@@ -37,12 +38,12 @@ enum class Mode : uint8_t {
   X(UnderSteps,      "underSteps",   1,        32,      4)  /* steps lit for it, counted from the top */ \
   X(UnderTimeoutS,   "underTimeS",   1,        600,     10) /* they go dark this long after its last movement */ \
   X(Christmas,       "xmas",         0,        1,       0)  /* 1: Christmas looks every day in the hours below */ \
-  X(ChristmasStart,  "xmasStart",    0,        1439,    960)  /* minutes after midnight, local time: 16:00 */ \
+  X(ChristmasStart,  "xmasStart",    0,        1439,    1020) /* minutes after midnight, local time: 17:00 */ \
   X(ChristmasSunset, "xmasSunset",   0,        1,       0)  /* 1: start at today's sunset instead */ \
-  X(ChristmasEnd,    "xmasEnd",      0,        1439,    1380) /* 23:00; equal to the start: all day */ \
+  X(ChristmasEnd,    "xmasEnd",      0,        1439,    1439) /* 23:59; equal to the start: all day */ \
   X(ChristmasEveryS, "xmasEveryS",   5,        3600,    20) /* seconds each Christmas look is shown */ \
-  X(ChristmasBright, "xmasBright",   1,        100,     25) /* percent, for the Christmas looks */ \
-  X(SupplyMa,        "supplyMa",     1000,     30000,   3000) /* mA the 5 V supply may give to strip and controller */ \
+  X(ChristmasBright, "xmasBright",   1,        100,     79) /* percent, for the Christmas looks */ \
+  X(SupplyMa,        "supplyMa",     1000,     30000,   10000) /* mA the 5 V supply may give to strip and controller */ \
   X(Steps,           "steps",        1,        32,      14) /* the staircase; together at most kMaxLeds, see shape.h */ \
   X(LedsPerStep,     "ledsPerStep",  1,        300,     36) /* LEDs on each step; both take effect at start-up */ \
   X(PinLed,          "pinLed",       0,        39,      16) /* GPIO numbers; which ones may be chosen: pins.h */ \

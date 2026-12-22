@@ -408,16 +408,18 @@ void test_power_limit_with_no_budget_goes_dark() {
 void test_settings_defaults_and_limits() {
   Settings settings;
   TEST_ASSERT_EQUAL(int(Mode::Auto), int(settings.mode()));
-  // Off 3 s after the far sensor; 10 s after the last movement if nobody arrives there.
-  TEST_ASSERT_EQUAL(3000, settings.get(Setting::ExitDelayMs));
+  // Off 5 s after the far sensor; 10 s after the last movement if nobody arrives there.
+  TEST_ASSERT_EQUAL(5000, settings.get(Setting::ExitDelayMs));
   TEST_ASSERT_EQUAL(10, settings.get(Setting::IdleTimeoutS));
-  // The walk logic's own defaults agree, so its tests run with the timings of a new controller.
+  // A short while after going dark, the sensors cannot light the stairs again.
+  TEST_ASSERT_EQUAL(3000, settings.get(Setting::DarkLockMs));
+  // The walk logic's own defaults agree, so its tests run with the timings of a new
+  // controller; only the wait after the far sensor (3 s) and going dark (0.22 s a step)
+  // differ, which its tests were written for.
   const WalkTiming timing;
-  TEST_ASSERT_EQUAL(settings.get(Setting::ExitDelayMs), int32_t(timing.exitDelayMs));
   TEST_ASSERT_EQUAL(settings.get(Setting::IdleTimeoutS) * 1000, int32_t(timing.idleTimeoutMs));
   TEST_ASSERT_EQUAL(settings.get(Setting::MinTraverseMs), int32_t(timing.minTraverseMs));
   TEST_ASSERT_EQUAL(settings.get(Setting::OnStepMs), int32_t(timing.onStepMs));
-  TEST_ASSERT_EQUAL(settings.get(Setting::OffStepMs), int32_t(timing.offStepMs));
   TEST_ASSERT_EQUAL_DOUBLE(49.84, settings.latitude());
   TEST_ASSERT_EQUAL_DOUBLE(24.03, settings.longitude());
 
@@ -437,8 +439,8 @@ void test_settings_defaults_and_limits() {
   TEST_ASSERT_EQUAL(4, settings.get(Setting::UnderSteps));
   TEST_ASSERT_EQUAL(10, settings.get(Setting::UnderTimeoutS));
   TEST_ASSERT_EQUAL(0, settings.get(Setting::Christmas));
-  TEST_ASSERT_EQUAL(16 * 60, settings.get(Setting::ChristmasStart));
-  TEST_ASSERT_EQUAL(23 * 60, settings.get(Setting::ChristmasEnd));
+  TEST_ASSERT_EQUAL(17 * 60, settings.get(Setting::ChristmasStart));
+  TEST_ASSERT_EQUAL(23 * 60 + 59, settings.get(Setting::ChristmasEnd));
 
   TEST_ASSERT_TRUE(settings.set(Setting::Brightness, 500));
   TEST_ASSERT_EQUAL(100, settings.get(Setting::Brightness));

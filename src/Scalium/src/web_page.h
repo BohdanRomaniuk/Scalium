@@ -249,6 +249,7 @@ const UK = {
   'Wait after the far sensor': 'Затримка після дальнього датчика',
   'Go dark if nobody arrives within': 'Гасити, якщо ніхто не дійде за',
   'Fastest possible walk': 'Найшвидший можливий прохід',
+  'Ignore sensors after going dark': 'Ігнорувати датчики після згасання',
   'Swap the two sensors': 'Поміняти датчики місцями',
   'Use the sensor under the stairs': 'Використовувати датчик під сходами',
   'Steps to light, from the top': 'Кількість сходинок згори',
@@ -327,6 +328,8 @@ const UK = {
   ': lights on from there': ': світло вмикається від нього',
   'Movement ignored: the stairs were resting': 'Рух проігноровано: сходи не реагували на рух',
   'Movement ignored {0} times: the stairs were resting': 'Рух проігноровано {0} {P0:раз|рази|разів}: сходи не реагували на рух',
+  'Movement ignored: the stairs had just gone dark': 'Рух проігноровано: сходи щойно згасли',
+  'Movement ignored {0} times: the stairs had just gone dark': 'Рух проігноровано {0} {P0:раз|рази|разів}: сходи щойно згасли',
   ' again: now expecting {0} arrivals at the other end': ' знову: на іншому кінці тепер очікується {0} {P0:людина|людини|людей}',
   ' too soon to be the same person: lights stay on until all is quiet': ' надто швидко, щоб це була та сама людина: світло горить, доки не стане тихо',
   ': one arrived, {0} more expected': ': одна людина дійшла, очікується ще {0}',
@@ -466,6 +469,7 @@ const FIELDS = [
   ['walk', 'exitDelayMs', 'Wait after the far sensor', 'number', 'ms'],
   ['walk', 'idleTimeoutS', 'Go dark if nobody arrives within', 'number', 's'],
   ['walk', 'minTravMs', 'Fastest possible walk', 'number', 'ms'],
+  ['walk', 'darkLockMs', 'Ignore sensors after going dark', 'number', 'ms'],
   ['walk', 'swapSensors', 'Swap the two sensors', 'check'],
   ['under', 'under', 'Use the sensor under the stairs', 'check'],
   ['under', 'underSteps', 'Steps to light, from the top', 'number'],
@@ -491,8 +495,8 @@ const FIELDS = [
 
 // Settings shown side by side, two to a row: the first key of each pair, and its partner,
 // which must come right after it in FIELDS.
-const PAIRS = {brightness: 'warmth', onStepMs: 'offStepMs', exitDelayMs: 'idleTimeoutS', underSteps: 'underTimeS',
-  xmasStart: 'xmasEnd', xmasEveryS: 'xmasBright', latE4: 'lonE4', sunsetShift: 'sunriseShift',
+const PAIRS = {brightness: 'warmth', onStepMs: 'offStepMs', exitDelayMs: 'idleTimeoutS', minTravMs: 'darkLockMs',
+  underSteps: 'underTimeS', xmasStart: 'xmasEnd', xmasEveryS: 'xmasBright', latE4: 'lonE4', sunsetShift: 'sunriseShift',
   steps: 'ledsPerStep', pinLed: 'supplyMa', pinFirst: 'pinLast'};
 const PARTNERS = new Set(Object.values(PAIRS));
 
@@ -671,6 +675,7 @@ function eventText(e) {
   switch (e.type) {
     case 'started': return fired + t(': lights on from there');
     case 'ignored': return e.n > 1 ? t('Movement ignored {0} times: the stairs were resting', e.n) : t('Movement ignored: the stairs were resting');
+    case 'after_dark': return e.n > 1 ? t('Movement ignored {0} times: the stairs had just gone dark', e.n) : t('Movement ignored: the stairs had just gone dark');
     case 'joined': return fired + t(' again: now expecting {0} arrivals at the other end', e.n);
     case 'both_ends': return fired + t(' too soon to be the same person: lights stay on until all is quiet');
     case 'arrived': return fired + (e.n ? t(': one arrived, {0} more expected', e.n) : t(': walker arrived, going dark shortly'));

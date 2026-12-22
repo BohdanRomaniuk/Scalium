@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scalium simulator</title>
-<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. Set the clock, send people up and down, switch on the Christmas looks or pick any look, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
+<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. See all looks side by side, from candlelight and Christmas pictures to a rippling Ukrainian flag, sliding gradients, plasma, fireworks and a galaxy, pick favourites, set the clock, send people up and down, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
 <!--
   The Scalium staircase in the browser. The firmware's own engine (lib/stairs, compiled to
   WebAssembly by `python build.py --simulator`) decides what the LEDs show; this page plays
@@ -29,8 +29,8 @@ main { display: grid; grid-template-columns: 1fr 340px; height: 100%; }
 #hud .big { font-size: 26px; font-weight: 600; letter-spacing: .5px; }
 #hud .look { font-size: 16px; color: var(--accent); }
 #hud .small { color: #b8bec5; font-size: 13px; }
-#dimension { position: absolute; right: 12px; top: 12px; }
-#dimension button { min-width: 48px; }
+#screens { position: absolute; right: 28px; top: 12px; z-index: 2; }
+#screens button { min-width: 48px; }
 #help { position: absolute; right: 12px; bottom: 10px; color: #9aa1a9; font-size: 12px; pointer-events: none; text-shadow: 0 1px 3px #000; }
 #error { position: absolute; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; color: #f88; }
 aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 24px; }
@@ -48,12 +48,13 @@ input[type=number] { width: 84px; }
 input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
 input[type=range] { accent-color: var(--accent); padding: 0; }
 button { cursor: pointer; }
-button:hover { border-color: #4b525a; background: #262b30; }
+button:hover:enabled { border-color: #4b525a; background: #262b30; }
+button:disabled { color: #5d646b; cursor: default; }
 button.on { border-color: var(--accent); color: var(--accent); }
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .buttons button { flex: 1 1 auto; }
 .seg { display: flex; }
-.seg button { border-radius: 0; flex: 1; }
+.seg button { border-radius: 0; flex: 1 1 auto; white-space: nowrap; padding: 4px 9px; }
 .seg button:first-child { border-radius: 6px 0 0 6px; }
 .seg button:last-child { border-radius: 0 6px 6px 0; }
 .status { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
@@ -69,28 +70,59 @@ details { margin: 14px 0 0; }
 summary { cursor: pointer; color: #c9ced4; }
 textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color: var(--text); background: #1f2327;
   border: 1px solid #333940; border-radius: 6px; padding: 6px; resize: vertical; }
-.hidden, .flat .only3d, body:not(.flat) .only2d { display: none !important; }
+.heart { padding: 2px 8px; color: #8b929a; line-height: 1.3; }
+.heart[aria-pressed=true] { color: #ff6b6b; border-color: #7a3a3a; background: #2a1c1d; }
+#gallery { position: absolute; inset: 0; overflow-y: auto; padding: 0 16px 40px; }
+#galleryBar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  min-height: 56px; margin: 0 -16px; padding: 10px 210px 10px 16px; background: #000; }
+#galleryBar label { display: flex; align-items: center; gap: 6px; color: #c9ced4; }
+#gallery h2 { border: 0; padding: 0; margin: 18px 0 10px; color: #c9ced4; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+.card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card .picture { padding: 0; border: 1px solid #1d2024; border-radius: 8px; overflow: hidden; background: #08090a; }
+.card .picture:hover, .card .picture:focus-visible { border-color: var(--accent); }
+.card canvas { display: block; width: 100%; aspect-ratio: var(--shape); }
+.card .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.card .name { font-weight: 600; }
+.card .hint { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chips button { padding: 2px 8px; font-size: 13px; }
+.hidden, body:not([data-screen="2d"]) .only2d, body:not([data-screen="3d"]) .only3d,
+body:not([data-screen="looks"]) .onlyLooks, body[data-screen="looks"] .notLooks { display: none !important; }
 @media (max-width: 760px) {
-  main { grid-template-columns: 1fr; grid-template-rows: 56vh auto; height: auto; }
+  main { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
   #view { height: 56vh; }
+  body[data-screen="looks"] #view { height: 86vh; }
+  #galleryBar { padding: 54px 16px 10px; }
+  #hud .big { font-size: 20px; }
+  .shelf { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   aside { border-left: 0; border-top: 1px solid var(--line); }
 }
 </style>
 </head>
-<body class="flat">
+<body data-screen="looks">
 <main>
   <div id="view">
+    <div id="gallery" class="onlyLooks">
+      <div id="galleryBar">
+        <div class="seg" id="galleryShow" role="group" aria-label="Which looks">
+          <button data-gallery="new">Proposed</button><button data-gallery="now">On the stairs now</button><button data-gallery="picks">My picks</button>
+        </div>
+        <label><input type="checkbox" id="galleryWalk"> On a walk</label>
+      </div>
+      <div id="shelves"></div>
+    </div>
     <canvas id="flat" class="only2d" role="img" aria-label="The stairs from the front"></canvas>
     <canvas id="stairs" class="only3d" role="img" aria-label="The stairs in 3D"></canvas>
-    <div id="hud">
+    <div id="hud" class="notLooks">
       <div class="big" id="hudTime">--:--</div>
       <div class="look" id="hudLook"></div>
       <div class="small" id="hudInfo"></div>
     </div>
-    <div class="seg" id="dimension" role="group" aria-label="View">
-      <button data-dimension="2d" class="on">2D</button><button data-dimension="3d">3D</button>
+    <div class="seg" id="screens" role="group" aria-label="View">
+      <button data-screen-is="looks">All looks</button><button data-screen-is="2d">2D</button><button data-screen-is="3d">3D</button>
     </div>
-    <div id="help"></div>
+    <div id="help" class="notLooks"></div>
     <div id="error"></div>
   </div>
 
@@ -98,15 +130,31 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
     <h1>Scalium simulator <small id="version"></small></h1>
     <div class="hint">The firmware's own engine and looks, on a staircase drawn in the browser.</div>
 
+    <h2>My picks</h2>
+    <div class="hint" id="picksHint">Press ♥ on every look you like. The list appears here, ready to copy.</div>
+    <div class="chips" id="picksList"></div>
+    <div id="picksOut" class="hidden">
+      <textarea id="picksText" rows="4" readonly aria-label="My picks as text"></textarea>
+      <div class="buttons"><button id="picksCopy">Copy the list</button><button id="picksClear">Clear</button></div>
+    </div>
+
+    <div class="notLooks">
     <h2>Show</h2>
     <div class="seg" id="showMode">
-      <button data-show="controller" class="on">What the controller shows</button>
-      <button data-show="look">One look</button>
+      <button data-show="controller" class="on">The controller</button><button data-show="look">One look</button>
+      <button data-show="picks">My picks</button>
     </div>
     <div id="lookPick" class="hidden">
-      <div class="row"><label for="look">Look</label><select id="look"></select></div>
+      <div class="row"><label for="look">Look</label><select id="look"></select><button class="heart" id="lookHeart">♥</button></div>
+      <div class="hint" id="lookNote"></div>
       <div class="buttons"><button id="prevLook">◀ Previous</button><button id="nextLook">Next ▶</button></div>
-      <div class="hint">Every step lit, at the brightness the settings give the look.</div>
+    </div>
+    <div id="stageMode" class="hidden">
+      <div class="seg" id="walkMode">
+        <button data-walk="0">Every step lit</button><button data-walk="1">On a walk</button>
+      </div>
+      <div class="row"><label for="entrance">Steps come on</label><select id="entrance"></select></div>
+      <div class="hint" id="entranceNote"></div>
     </div>
 
     <h2>Clock</h2>
@@ -139,6 +187,7 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
 
     <h2>Now</h2>
     <div class="status" id="status"></div>
+    </div>
 
     <div id="settings"></div>
     <details id="import">
@@ -161,17 +210,20 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
         <option value="concrete">Concrete</option><option value="white">White</option>
       </select>
     </div>
-    <div class="row only3d"><label for="width">Step width</label><input type="range" id="width" min="60" max="160" step="5" value="100"><output id="widthOut"></output></div>
+    <div class="row"><label for="width">Step width</label><input type="range" id="width" min="60" max="160" step="5" value="100"><output id="widthOut"></output></div>
     <div class="hint">The strip is drawn in a profile under the nose of each step, shining down on the riser
       and on the step below. Screens cannot show how bright LEDs are: use Exposure to compare looks.</div>
 
+    <div class="notLooks">
     <h2>What happened</h2>
     <div id="events"></div>
+    </div>
     <div class="buttons"><button id="reset">Start the controller again</button><button id="defaults">Default settings</button></div>
   </aside>
 </main>
 
 <script id="firmware" type="application/octet-stream">/*FIRMWARE*/</script>
+<script id="shows" type="application/octet-stream">/*SHOWS*/</script>
 <script type="module">
 'use strict';
 const $ = (id) => document.getElementById(id);
@@ -193,8 +245,12 @@ const wasmBytes = Uint8Array.from(atob(wasmText), (c) => c.charCodeAt(0));
 const wasi = { fd_close: () => 0, fd_seek: () => 0, fd_write: () => 0 };
 const fw = (await WebAssembly.instantiate(wasmBytes, { wasi_snapshot_preview1: wasi })).instance.exports;
 fw._initialize();
-const cString = (pointer) => {
-  const memory = new Uint8Array(fw.memory.buffer);
+// The looks of shows.cpp, a module of their own.
+const shows = (await WebAssembly.instantiate(Uint8Array.from(atob($('shows').textContent.trim()), (c) => c.charCodeAt(0)),
+  { wasi_snapshot_preview1: wasi })).instance.exports;
+shows._initialize();
+const cString = (pointer, from = fw) => {
+  const memory = new Uint8Array(from.memory.buffer);
   let end = pointer;
   while (memory[end]) end++;
   return new TextDecoder().decode(memory.subarray(pointer, end));
@@ -208,7 +264,46 @@ for (let i = 0; i < fw.sim_setting_count(); i++) {
   };
 }
 const getSetting = (key) => fw.sim_get(SETTINGS[key].index);
-const LOOKS = Array.from({ length: fw.sim_effect_count() }, (_, i) => cString(fw.sim_effect_name(i)));
+// The controller's looks, numbered as there, then the ones only proposed (proposals.h).
+const NOTES = {
+  'Warm white': 'Plain and steady; Warmth moves it from light to amber.',
+  'Candlelight': 'Every step is its own candle, wandering gently in brightness.',
+  'Embers': 'Deep orange with slow brighter patches drifting through it.',
+  'Sunset': 'Gold at one end of the stairs, dusk red at the other.',
+  'Golden tide': 'Warm gold, a slow wave of brightness rolling along.',
+  'Lava': 'Glowing veins in a dark red crust, creeping along.',
+  'Honey': 'Golden yellow with paler light drifting through it.',
+  'Warm mist': 'Warm white with soft drifts of brightness.',
+  'Blend wave': 'Two hues blending into each other in a slow wave.',
+  'Emerald': 'Christmas-tree greens moving like slow clouds.',
+  'Party': 'Purple, pink, orange and yellow waves running up.',
+  'Rainbow': 'A rainbow marching along the stairs.',
+  'Dusk': 'Deep red, orange and violet clouds.',
+  'Landscape': 'Green, gold and sky blue, flowing down.',
+  'Two sines': 'Two coloured waves passing through each other.',
+  'Pink splash': 'Red and magenta clouds.',
+  'Lagoon': 'Blue, cyan and yellow waves.',
+  'Fairy lights': 'A green tree with coloured bulbs glowing up here and there.',
+  'Aurora': 'Green, blue and violet clouds.',
+  'Frost': 'Deep blue, sky blue and white clouds.',
+};
+const LOOKS = Array.from({ length: fw.sim_look_count() }, (_, id) => {
+  const name = cString(fw.sim_look_name(id));
+  return { id, name, note: cString(fw.sim_look_note(id)) || NOTES[name] || '', christmas: fw.sim_look_christmas(id) === 1,
+    proposed: id >= fw.sim_effect_count() };
+});
+// Then the looks for any occasion (shows.cpp), by group. `colourful` looks have the brightness of
+// the Christmas ones.
+const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows'];
+const FIRST_SHOW = LOOKS.length;
+for (let i = 0; i < shows.show_count(); i++) {
+  LOOKS.push({ id: FIRST_SHOW + i, name: cString(shows.show_name(i), shows), note: cString(shows.show_note(i), shows),
+    christmas: false, proposed: true, group: SHOW_GROUPS[shows.show_group(i)] });
+}
+for (const look of LOOKS) look.colourful = look.christmas || Boolean(look.group);
+// How the steps come on; the first way is the controller's.
+const ENTRANCES = Array.from({ length: fw.sim_entrance_count() }, (_, id) => (
+  { id, name: cString(fw.sim_entrance_name(id)), note: cString(fw.sim_entrance_note(id)), look: fw.sim_entrance_look(id) }));
 const WARM_LOOKS = fw.sim_warm_look_count();
 
 // ---------------------------------------------------------------- saved between visits
@@ -221,6 +316,7 @@ const hotData = await new Promise((resolve) => (hot?.ready ? hot.ready(resolve) 
 const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || hotData?.saved || {}; } catch { return hotData?.saved || {}; } })();
 saved.settings ??= { xmas: 1 };  // the first visit opens on the Christmas looks
 saved.view ??= {};
+saved.picks ??= [];  // names of looks and entrances; their numbers change when looks are added
 // Written a moment later, once: turning the camera changes it many times a second.
 let saveTimer = 0;
 const saveNow = () => {
@@ -362,7 +458,7 @@ const GROUPS = [
   ]],
   ['Walking', [
     ['mode', 'Lights', 'select', MODES],
-    ['effect', 'Look', 'select', LOOKS.slice(0, WARM_LOOKS)],
+    ['effect', 'Look', 'select', LOOKS.slice(0, WARM_LOOKS).map((look) => look.name)],
     ['rotate', 'Another look on each walk', 'check'],
     ['brightness', 'Brightness', 'range', '%'],
     ['warmth', 'Warmth (Warm white)', 'range', '%'],
@@ -451,35 +547,159 @@ function buildSettings() {
 }
 
 function showAll() {
-  for (const show of Object.values(controls)) show();
+  for (const refresh of Object.values(controls)) refresh();
   $('underButton').disabled = !SETTINGS.under || getSetting('under') === 0;
 }
 
 // ---------------------------------------------------------------- what the page shows
 
-let showLook = -1;  // -1: what the controller shows; otherwise one look on its own
-for (const [label, from, to] of [['Warm looks', 0, WARM_LOOKS], ['Christmas looks', WARM_LOOKS, LOOKS.length]]) {
+// 'controller': what the controller shows. On the stage: 'look', one look on its own, or 'picks',
+// the picked ones in turn; with every step lit or on a walk.
+let show = 'controller', walking = false;
+const named = (list) => list.filter((entry) => saved.picks.includes(entry.name));
+
+for (const [label, wanted] of [
+  ...SHOW_GROUPS.map((group) => [group, (l) => l.group === group]),
+  ['Proposed for every evening', (l) => l.proposed && !l.christmas && !l.group], ['Proposed for Christmas', (l) => l.proposed && l.christmas],
+  ['Now, every evening', (l) => !l.proposed && !l.christmas], ['Now, Christmas', (l) => !l.proposed && l.christmas]]) {
   const group = document.createElement('optgroup');
   group.label = label;
-  for (let i = from; i < to; i++) group.append(new Option(LOOKS[i], i));
-  $('look').append(group);
+  for (const look of LOOKS.filter(wanted)) group.append(new Option(look.name, look.id));
+  if (group.children.length) $('look').append(group);
 }
-function setShow(mode) {
+for (const e of ENTRANCES) $('entrance').add(new Option(e.name + (e.id ? '' : ' (now)'), e.id));
+const chosenLook = () => LOOKS[Number($('look').value)];
+
+function setShow(mode, walk = walking) {
+  show = mode;
+  if (walk && !walking) fw.sim_stage_restart();  // the walk begins at once
+  walking = walk;
   for (const b of document.querySelectorAll('#showMode button')) b.classList.toggle('on', b.dataset.show === mode);
+  for (const b of document.querySelectorAll('#walkMode button')) b.classList.toggle('on', (b.dataset.walk === '1') === walking);
   $('lookPick').classList.toggle('hidden', mode !== 'look');
-  showLook = mode === 'look' ? Number($('look').value) : -1;
-  saved.view.show = mode;
-  saved.view.look = Number($('look').value);
+  $('stageMode').classList.toggle('hidden', mode === 'controller');
+  $('lookNote').textContent = chosenLook().note;
+  $('entranceNote').textContent = ENTRANCES[Number($('entrance').value)].note;
+  Object.assign(saved.view, { show: mode, walking, look: chosenLook().name, entrance: ENTRANCES[Number($('entrance').value)].name });
   save();
+  showPicks();
 }
 for (const b of document.querySelectorAll('#showMode button')) b.onclick = () => setShow(b.dataset.show);
+for (const b of document.querySelectorAll('#walkMode button')) b.onclick = () => setShow(show, b.dataset.walk === '1');
 $('look').onchange = () => setShow('look');
+$('entrance').onchange = () => { fw.sim_stage_restart(); setShow(show, true); };
 const stepLook = (by) => {
-  $('look').value = (Number($('look').value) + by + LOOKS.length) % LOOKS.length;
+  const ids = [...$('look').options].map((o) => o.value);
+  $('look').value = ids[(ids.indexOf($('look').value) + by + ids.length) % ids.length];
   setShow('look');
 };
 $('prevLook').onclick = () => stepLook(-1);
 $('nextLook').onclick = () => stepLook(1);
+addEventListener('keydown', (e) => {
+  if (show !== 'look' || screen === 'looks' || e.target.closest?.('input, select, textarea') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') stepLook(-1);
+  if (e.key === 'ArrowRight') stepLook(1);
+});
+
+// ---- the picks
+
+function togglePick(name) {
+  saved.picks = saved.picks.includes(name) ? saved.picks.filter((n) => n !== name) : [...saved.picks, name];
+  save();
+  showPicks();
+}
+function heart(button, name) {
+  const picked = saved.picks.includes(name);
+  button.setAttribute('aria-pressed', picked);
+  button.setAttribute('aria-label', (picked ? 'Drop ' : 'Pick ') + name);
+  button.title = picked ? 'In my picks' : 'Add to my picks';
+}
+function showPicks() {
+  const groups = [['Any occasion', named(LOOKS).filter((l) => l.group)], ['Every evening', named(LOOKS).filter((l) => !l.colourful)], ['Christmas', named(LOOKS).filter((l) => l.christmas)],
+    ['Steps come on', named(ENTRANCES)]].filter(([, list]) => list.length);
+  $('picksHint').classList.toggle('hidden', groups.length > 0);
+  $('picksOut').classList.toggle('hidden', groups.length === 0);
+  $('picksList').replaceChildren(...groups.flatMap(([, list]) => list.map((entry) => {
+    const b = document.createElement('button');
+    b.textContent = entry.name + ' ×';
+    b.setAttribute('aria-label', 'Drop ' + entry.name);
+    b.onclick = () => togglePick(entry.name);
+    return b;
+  })));
+  $('picksText').value = groups.map(([title, list]) => `${title}: ${list.map((entry) => entry.name).join(', ')}`).join('\n');
+  heart($('lookHeart'), chosenLook().name);
+  for (const card of cards) heart(card.heart, card.name);
+  document.querySelector('[data-gallery="picks"]').textContent = `My picks (${named(LOOKS).length + named(ENTRANCES).length})`;
+  const none = !named(LOOKS).length;
+  document.querySelector('[data-show="picks"]').disabled = none;
+  if (show === 'picks' && none) setShow('look');
+  if (saved.view.gallery === 'picks') showShelves();
+}
+$('lookHeart').onclick = () => togglePick(chosenLook().name);
+$('picksClear').onclick = () => { saved.picks = []; save(); showPicks(); };
+$('picksCopy').onclick = async () => {
+  $('picksText').select();
+  let copied = false;
+  try { await navigator.clipboard.writeText($('picksText').value); copied = true; } catch { copied = document.execCommand('copy'); }
+  $('picksCopy').textContent = copied ? 'Copied' : 'Press Ctrl+C';
+  setTimeout(() => { $('picksCopy').textContent = 'Copy the list'; }, 2000);
+};
+
+// ---- all looks side by side, each on small stairs of its own
+
+const cards = [];
+function buildGallery() {
+  const shelves = [
+    ...SHOW_GROUPS.map((group) => ['new', group, LOOKS.filter((l) => l.group === group)]),
+    ['new', 'For every evening', LOOKS.filter((l) => l.proposed && !l.colourful)],
+    ['new', 'For Christmas', LOOKS.filter((l) => l.proposed && l.christmas)],
+    ['new', 'How the steps come on', ENTRANCES, true],
+    ['now', 'Every evening', LOOKS.filter((l) => !l.proposed && !l.christmas)],
+    ['now', 'Christmas', LOOKS.filter((l) => !l.proposed && l.christmas)],
+  ];
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) cards.find((card) => card.box === e.target).visible = e.isIntersecting;
+  }, { root: $('gallery') });
+  for (const [set, title, list, entrances] of shelves) {
+    if (!list.length) continue;
+    const h2 = document.createElement('h2'), shelf = document.createElement('div');
+    h2.textContent = title;
+    shelf.className = 'shelf';
+    for (const entry of list) {
+      const box = document.createElement('div');
+      box.className = 'card';
+      box.innerHTML = '<button class="picture"><canvas></canvas></button><div class="line"><span class="name"></span><button class="heart">♥</button></div><div class="hint"></div>';
+      const card = { box, h2, set, name: entry.name, canvas: box.querySelector('canvas'), heart: box.querySelector('.heart'), visible: false,
+        look: entrances ? entry.look : entry.id, entrance: entrances ? entry.id : -1 };
+      box.querySelector('.name').textContent = entry.name + (entrances && entry.id === 0 ? ' (now)' : '');
+      box.querySelector('.hint').textContent = entry.note;
+      const open = box.querySelector('.picture');
+      open.setAttribute('aria-label', 'Show large: ' + entry.name);
+      open.onclick = () => {
+        $('look').value = card.look;
+        if (entrances) $('entrance').value = entry.id;
+        setShow('look', entrances ? true : $('galleryWalk').checked);
+        setScreen(saved.view.large === '3d' ? '3d' : '2d');
+      };
+      card.heart.onclick = () => togglePick(entry.name);
+      card.pen = card.canvas.getContext('2d');
+      cards.push(card);
+      shelf.append(box);
+      seen.observe(box);
+    }
+    $('shelves').append(h2, shelf);
+  }
+}
+function showShelves() {
+  const set = saved.view.gallery ?? 'new';
+  for (const b of document.querySelectorAll('#galleryShow button')) b.classList.toggle('on', b.dataset.gallery === set);
+  for (const card of cards) card.box.classList.toggle('hidden', set === 'picks' ? !saved.picks.includes(card.name) : card.set !== set);
+  for (const h2 of $('shelves').querySelectorAll('h2')) h2.classList.toggle('hidden', !cards.some((c) => c.h2 === h2 && !c.box.classList.contains('hidden')));
+}
+for (const b of document.querySelectorAll('#galleryShow button')) {
+  b.onclick = () => { saved.view.gallery = b.dataset.gallery; save(); showShelves(); $('gallery').scrollTop = 0; };
+}
+$('galleryWalk').onchange = () => { if ($('galleryWalk').checked) fw.sim_stage_restart(); };
 
 $('date').onchange = () => { if ($('date').value) setWall($('date').value, saved.view.minute ?? 1080); };
 $('time').onchange = () => {
@@ -561,22 +781,28 @@ function eventText(type, end) {
 let lastEventsKey = '';
 function showStatus() {
   const p = localParts(wallMs());
-  $('hudTime').textContent = `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
-  const look = showLook >= 0 ? showLook : fw.sim_effect();
-  const lit = showLook >= 0 || fw.sim_christmas() || fw.sim_phase() !== 0;
-  $('hudLook').textContent = lit ? LOOKS[look] + (look >= WARM_LOOKS ? ' ✦' : '') : '';
-  const ma = fw.sim_current_ma();
-  $('hudInfo').textContent = `${(ma / 1000).toFixed(2)} A from the supply` + (fw.sim_power_limited() ? ', dimmed to fit it' : '') +
-    (paused ? ' · paused' : speed > 1 ? ` · ${speed}×` : '');
+  const running = paused ? ' · paused' : speed > 1 ? ` · ${speed}×` : '';
+  const look = LOOKS[fw.sim_effect()], ma = fw.sim_current_ma();
+  if (show === 'controller') {
+    const lit = fw.sim_christmas() || fw.sim_phase() !== 0;
+    $('hudTime').textContent = `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+    $('hudLook').textContent = lit ? look.name + (look.christmas ? ' ✦' : '') : '';
+    $('hudInfo').textContent = `${(ma / 1000).toFixed(2)} A from the supply` + (fw.sim_power_limited() ? ', dimmed to fit it' : '') + running;
+  } else {
+    const shown = LOOKS[onStage().next], entrance = ENTRANCES[Number($('entrance').value)];
+    $('hudTime').textContent = shown.name;
+    $('hudLook').textContent = (shown.group ?? (shown.christmas ? 'Christmas' : 'Every evening')) + (walking && entrance.id ? ' · ' + entrance.name : '');
+    $('hudInfo').textContent = `${(stageMa / 1000).toFixed(2)} A from the supply` + running;
+  }
   const start = fw.sim_christmas_start();
   const rows = [
-    ['Stairs', showLook >= 0 ? 'Showing one look' : PHASES[fw.sim_phase()] ?? ''],
+    ['Stairs', PHASES[fw.sim_phase()] ?? ''],
     ['Movement', REASONS[fw.sim_reason()] ?? ''],
     ['Sun', fw.sim_sun_down() ? 'down' : 'up'],
     ['Christmas', SETTINGS.xmas && getSetting('xmas')
       ? (fw.sim_christmas() ? 'now' : 'not now') + (start >= 0 ? `, ${hhmm(start)} to ${hhmm(getSetting('xmasEnd'))}` : '')
       : 'off'],
-    ['Look', LOOKS[look]],
+    ['Look', look.name],
     ['Current', `${Math.round(ma)} mA of ${getSetting('supplyMa')} mA`],
   ];
   $('status').replaceChildren(...rows.flatMap(([k, v]) => [Object.assign(document.createElement('span'), { textContent: k }),
@@ -623,25 +849,31 @@ const MATERIALS = {
 const view = {
   exposure: saved.view.exposure ?? 0, material: saved.view.material ?? 'oak', width: saved.view.width ?? 100,
 };
-let is3d = false;  // which view is shown
-const lightScale = () => 0.012 * Math.pow(2, view.exposure);
+let screen = 'looks';  // what is shown: 'looks' (all of them), '2d' or '3d'
+// Exposure: the brightness the controller has from the start, on Christmas evenings and on
+// others, comes out well on a screen. An eye gets used to it in much the same way.
+const lightScale = (colourful) => 0.012 * Math.pow(2, view.exposure) *
+  (colourful ? 25 / SETTINGS.xmasBright.initial : 12 / SETTINGS.brightness.initial);
+let mainScale = 0;  // of the large picture: it glides when the controller goes from one to the other
 const albedo = () => MATERIALS[view.material] || MATERIALS.oak;
 
 // The light every strip throws on its riser and on the step below, which no other strip
 // reaches: a small picture for each step, its rows going down the riser (closer together
-// near the strip) and then out over the step, which only the 3D view shows.
+// near the strip) and then out over the step, which only the 3D view shows. The large picture
+// has one of these, all the small ones share a coarser one.
 const RISER_ROWS = 14, TREAD_ROWS = 8, ROWS = RISER_ROWS + TREAD_ROWS;
-const lit = { steps: 0, perStep: 0, width: 0, rows: 0, across: 0, version: 0, leds: null, weights: null, spans: null, data: null, total: null };
+const newLight = (riserRows, finest) => ({ riserRows, finest, steps: 0, perStep: 0, width: 0, rows: 0, across: 0, version: 0 });
+const lit = newLight(RISER_ROWS, 72), small = newLight(5, 40);
 
-function shapeLight(steps, perStep, width, rows) {
-  const across = Math.min(72, perStep * 2);
-  Object.assign(lit, { steps, perStep, width, rows, across, leds: new Uint8Array(steps * perStep * 3),
+function shapeLight(light, steps, perStep, width, rows) {
+  const across = Math.min(light.finest, perStep * 2), riserRows = light.riserRows;
+  Object.assign(light, { steps, perStep, width, rows, across, leds: new Uint8Array(steps * perStep * 3),
     weights: new Float32Array(rows * across * perStep), spans: new Uint16Array(rows * across * 2),
     data: new Float32Array(steps * rows * across * 4), total: new Float32Array(32 * 3) });
   let at = 0;
   for (let row = 0; row < rows; row++) {
-    const riser = row < RISER_ROWS;
-    const v = riser ? (row + 0.5) / RISER_ROWS : (row - RISER_ROWS + 0.5) / TREAD_ROWS;
+    const riser = row < riserRows;
+    const v = riser ? (row + 0.5) / riserRows : (row - riserRows + 0.5) / TREAD_ROWS;
     const down = riser ? STRIP_Y * v * v : STRIP_Y;
     const out = riser ? STRIP_Z : (GOING + NOSE_OUT) * v - STRIP_Z;
     // Close to the strip only the nearest LEDs count: further than this, less than 0.5 % each.
@@ -649,51 +881,52 @@ function shapeLight(steps, perStep, width, rows) {
     for (let a = 0; a < across; a++) {
       const middle = (a + 0.5) / across * perStep - 0.5;
       const from = Math.max(0, Math.floor(middle - reach)), to = Math.min(perStep, Math.ceil(middle + reach) + 1);
-      lit.spans.set([from, to], (row * across + a) * 2);
+      light.spans.set([from, to], (row * across + a) * 2);
       for (let i = from; i < to; i++) {
         const dx = (middle - i) / perStep * width;
         const r2 = dx * dx + down * down + out * out;
         // Strength falls with the angle at the strip, the angle at the surface and the distance.
-        lit.weights[at++] = down * (riser ? STRIP_Z : down) / (r2 * r2);
+        light.weights[at++] = down * (riser ? STRIP_Z : down) / (r2 * r2);
       }
     }
   }
 }
 
 // The light the lit steps throw back, as if each were one soft lamp in the middle.
-function bounceOn(y, z, ny, nz, out) {
+function bounceOn(light, y, z, ny, nz, out) {
   out[0] = out[1] = out[2] = 0;
-  for (let j = 0; j < lit.steps; j++) {
+  for (let j = 0; j < light.steps; j++) {
     const dy = (j + 0.5) * RISE - y, dz = j * GOING - 0.1 - z, r2 = dy * dy + dz * dz;
     const k = BOUNCE * (0.35 + 0.65 * Math.max(0, (ny * dy + nz * dz) / Math.sqrt(r2 + 1e-6))) / (0.2 + r2);
-    for (let c = 0; c < 3; c++) out[c] += lit.total[j * 3 + c] * k;
+    for (let c = 0; c < 3; c++) out[c] += light.total[j * 3 + c] * k;
   }
 }
 
-function updateLight() {
+// `leds`: the colours of the LEDs, three bytes each.
+function updateLight(light, leds, rows) {
   const steps = fw.sim_steps(), perStep = Math.round(fw.sim_leds() / steps), width = view.width / 100;
-  const rows = is3d ? ROWS : RISER_ROWS;
-  const leds = new Uint8Array(fw.memory.buffer, fw.sim_picture(), steps * perStep * 3);
   let changed = false;
-  if (lit.steps !== steps || lit.perStep !== perStep || lit.width !== width || lit.rows !== rows) {
-    shapeLight(steps, perStep, width, rows);
+  if (light.steps !== steps || light.perStep !== perStep || light.width !== width || light.rows !== rows) {
+    shapeLight(light, steps, perStep, width, rows);
     changed = true;
   }
-  for (let i = 0; i < leds.length && !changed; i++) changed = leds[i] !== lit.leds[i];
+  for (let i = 0; i < leds.length && !changed; i++) changed = leds[i] !== light.leds[i];
   if (!changed) return;
-  lit.leds.set(leds);
-  lit.version++;
-  lit.total.fill(0);
-  for (let i = 0; i < leds.length; i++) lit.total[Math.floor(i / 3 / perStep) * 3 + i % 3] += leds[i] / 255 / 36;
-  const { weights, spans, data, across } = lit, bounce = [0, 0, 0];
+  light.leds.set(leds);
+  light.version++;
+  const { weights, spans, data, across, total, riserRows } = light, bounce = [0, 0, 0];
+  total.fill(0);
+  for (let s = 0, i = 0; s < steps; s++) {
+    for (let k = 0; k < perStep; k++) for (let c = 0; c < 3; c++) total[s * 3 + c] += leds[i++] / 255 / 36;
+  }
   let to = 0;
   for (let s = 0; s < steps; s++) {
     const first = s * perStep * 3;
-    const dark = !lit.total[s * 3] && !lit.total[s * 3 + 1] && !lit.total[s * 3 + 2];
+    const dark = !total[s * 3] && !total[s * 3 + 1] && !total[s * 3 + 2];
     let w = 0, span = 0;
     for (let row = 0; row < rows; row++) {
-      if (row < RISER_ROWS) bounceOn(s * RISE + STRIP_Y * (1 - ((row + 0.5) / RISER_ROWS) ** 2), s * GOING, 0, -1, bounce);
-      else bounceOn(s * RISE, s * GOING - (GOING + NOSE_OUT) * (row - RISER_ROWS + 0.5) / TREAD_ROWS, 1, 0, bounce);
+      if (row < riserRows) bounceOn(light, s * RISE + STRIP_Y * (1 - ((row + 0.5) / riserRows) ** 2), s * GOING, 0, -1, bounce);
+      else bounceOn(light, s * RISE, s * GOING - (GOING + NOSE_OUT) * (row - riserRows + 0.5) / TREAD_ROWS, 1, 0, bounce);
       for (let a = 0; a < across; a++, to += 4) {
         let r = 0, g = 0, b = 0;
         if (!dark) {
@@ -718,71 +951,99 @@ const TONES = Uint8ClampedArray.from({ length: 4096 }, (_, i) => {
 const tone = (x) => TONES[Math.min(4095, Math.sqrt(x) * 1024) | 0];
 
 const flat = $('flat'), pen = flat.getContext('2d');
-const patch = document.createElement('canvas'), patchPen = patch.getContext('2d');
-let patchData = null;
 
-function draw2d() {
-  const ratio = Math.min(window.devicePixelRatio || 1, 2);
-  const w = flat.clientWidth, h = flat.clientHeight;
-  if (flat.width !== Math.round(w * ratio) || flat.height !== Math.round(h * ratio)) {
-    flat.width = Math.round(w * ratio);
-    flat.height = Math.round(h * ratio);
+// A small canvas with one pixel for each value, to be drawn larger. LED 0 is on the right, as
+// in 3D, so every row is turned round.
+function pixels(light, name, wide, high, color) {
+  let p = light[name];
+  if (!p || p.canvas.width !== wide || p.canvas.height !== high) {
+    const canvas = document.createElement('canvas');
+    canvas.width = wide;
+    canvas.height = high;
+    const pen = canvas.getContext('2d');
+    p = light[name] = { canvas, pen, image: pen.createImageData(wide, high) };
   }
-  const { steps, perStep, across, rows, data, leds } = lit;
-  const scale = lightScale(), wood = albedo();
-  if (patch.width !== across || patch.height !== steps * rows || !patchData) {
-    patch.width = across;
-    patch.height = steps * rows;
-    patchData = patchPen.createImageData(across, steps * rows);
-  }
-  // LED 0 is on the right, as in 3D, so every row is turned round.
-  for (let y = 0, from = 0; y < steps * rows; y++) {
-    for (let a = across - 1; a >= 0; a--, from += 4) {
-      const to = (y * across + a) * 4;
-      for (let c = 0; c < 3; c++) patchData.data[to + c] = tone(wood[c] * (data[from + c] * scale + 1.5 * AMBIENT[c]));
-      patchData.data[to + 3] = 255;
+  const out = p.image.data;
+  for (let y = 0, from = 0; y < high; y++) {
+    for (let x = wide - 1; x >= 0; x--, from++) {
+      const to = (y * wide + x) * 4;
+      for (let c = 0; c < 3; c++) out[to + c] = color(from, c);
+      out[to + 3] = 255;
     }
   }
-  patchPen.putImageData(patchData, 0, 0);
+  p.pen.putImageData(p.image, 0, 0);
+  return p.canvas;
+}
 
-  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
-  pen.fillStyle = '#08090a';
-  pen.fillRect(0, 0, w, h);
-  // Room for the clock above, the help line below and the numbers at the side. The steps get
-  // a little narrower going up, as they look from the bottom.
-  const top = 96, bottom = 36, side = 36, narrower = 0.25;
-  const wide = Math.min(w - 2 * side, (h - top - bottom) * 1.3);
-  const band = Math.max(1, Math.min((h - top - bottom) / steps, wide / 7));
-  const floor = top + (h - top - bottom + band * steps) / 2;
-  const nose = band * 0.2, bounce = [0, 0, 0];
-  pen.font = '11px system-ui, sans-serif';
-  pen.textAlign = 'right';
-  pen.textBaseline = 'middle';
+// The stairs from the front, true to scale: `metre` pixels for a metre, their middle at `middle`,
+// standing on `floor`. `dots`: every LED on its own, for a picture large enough to see them.
+function paintFront(pen, light, middle, floor, metre, scale, dots) {
+  const { steps, perStep, across, rows, riserRows, data, leds, width } = light, wood = albedo();
+  const band = RISE * metre, wide = width * metre, nose = band * 0.2, left = middle - wide / 2, pitch = wide / perStep;
+  const riser = pixels(light, 'riser', across, steps * rows, (i, c) => tone(wood[c] * (data[i * 4 + c] * scale + 1.5 * AMBIENT[c])));
+  const strip = dots ? null : pixels(light, 'strip', perStep, steps, (i, c) => tone(leds[i * 3 + c] / 255 * scale * 500));
+  const bounce = [0, 0, 0];
   pen.imageSmoothingEnabled = true;
   for (let s = 0; s < steps; s++) {
-    const y = floor - band * (s + 1), width = wide * (1 - narrower * s / Math.max(steps - 1, 13));
-    const left = (w - width) / 2, pitch = width / perStep;
-    pen.drawImage(patch, 0, s * rows, across, rows, left, y + nose, width, band - nose);
-    for (let i = 0; i < perStep; i++) {
+    const y = floor - band * (s + 1);
+    pen.drawImage(riser, 0, s * rows, across, riserRows, left, y + nose, wide, band - nose);
+    if (strip) pen.drawImage(strip, 0, s, perStep, 1, left, y + nose, wide, Math.max(1, band * 0.1));
+    for (let i = 0; dots && i < perStep; i++) {
       const at = (s * perStep + i) * 3;
       if (!(leds[at] | leds[at + 1] | leds[at + 2])) continue;
       const [r, g, b] = [0, 1, 2].map((c) => tone(leds[at + c] / 255 * scale * 750));
       pen.fillStyle = `rgb(${r},${g},${b})`;
       pen.beginPath();
-      pen.arc(left + width - (i + 0.5) * pitch, y + nose + band * 0.1, Math.min(pitch * 0.36, band * 0.09), 0, 7);
+      pen.arc(left + wide - (i + 0.5) * pitch, y + nose + band * 0.1, Math.min(pitch * 0.36, band * 0.09), 0, 7);
       pen.fill();
     }
     // The nose reaches out over the riser, a little wider than it.
-    bounceOn((s + 1) * RISE, s * GOING - NOSE_OUT, 0, -1, bounce);
+    bounceOn(light, (s + 1) * RISE, s * GOING - NOSE_OUT, 0, -1, bounce);
     const front = (shade) => `rgb(${wood.map((k, c) => tone(shade * k * (bounce[c] * scale + 2.5 * AMBIENT[c]))).join()})`;
     const lip = band * 0.08;
     pen.fillStyle = front(0.8);
-    pen.fillRect(left - lip, y, width + 2 * lip, nose);
+    pen.fillRect(left - lip, y, wide + 2 * lip, nose);
     pen.fillStyle = front(2);
-    pen.fillRect(left - lip, y, width + 2 * lip, Math.max(1, nose * 0.18));
-    if (band >= 12 || s === 0 || s === steps - 1) {
-      pen.fillStyle = '#6d747c';
-      pen.fillText(s + 1, left - lip - 8, y + band * 0.55);
+    pen.fillRect(left - lip, y, wide + 2 * lip, Math.max(1, nose * 0.18));
+  }
+}
+
+const backdrop = '#08090a';
+function fitCanvas(canvas, pen, most = 2) {
+  const ratio = Math.min(window.devicePixelRatio || 1, most), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.fillStyle = backdrop;
+  pen.fillRect(0, 0, w, h);
+  return [w, h];
+}
+
+function draw2d() {
+  const [w, h] = fitCanvas(flat, pen);
+  const { steps, width } = lit, tall = steps * RISE, side = 40;
+  // The help line is below. The texts in the upper corners need room of their own only where
+  // the stairs would reach them.
+  const metreFor = (top) => Math.min((h - top - 36) / tall, (w - 2 * side) / width);
+  let top = 20, metre = metreFor(top);
+  if ((w - width * metre) / 2 < 230) metre = metreFor(top = 96);
+  const floor = top + (h - top - 36 + tall * metre) / 2, band = RISE * metre, left = (w - width * metre) / 2;
+  paintFront(pen, lit, w / 2, floor, metre, mainScale, true);
+  pen.font = '11px system-ui, sans-serif';
+  pen.textAlign = 'right';
+  pen.textBaseline = 'middle';
+  const person = show !== 'controller' && walking ? fw.sim_stage_person() : -1;
+  for (let s = 0; s < steps; s++) {
+    const y = floor - band * (s + 0.45);
+    pen.fillStyle = '#6d747c';
+    if (band >= 12 || s === 0 || s === steps - 1) pen.fillText(s + 1, left - band * 0.08 - 8, y);
+    if (s === person) {  // where somebody walks
+      pen.fillStyle = '#c9ced4';
+      pen.beginPath();
+      pen.arc(left + width * metre + 14, y, 4, 0, 7);
+      pen.fill();
     }
   }
 }
@@ -1313,7 +1574,7 @@ function start3d() {
       gl.uniform3fv(u.uCamPos, cam.pos);
       gl.uniformMatrix3fv(u.uCam, false, cam.m);
       gl.uniform1f(u.uAspect, width / height);
-      gl.uniform1f(u.uLight, lightScale());
+      gl.uniform1f(u.uLight, mainScale);
       gl.uniform3fv(u.uStepAlbedo, albedo());
       bindTex(0, ledTex, u.uLedTex);
       bindTex(1, stepTex, u.uStepTex);
@@ -1415,72 +1676,162 @@ function cameraMatrix(steps, width) {
   return { pos, m: [...r, ...u, ...f] };
 }
 
-// ---------------------------------------------------------------- 2D or 3D
+// ---------------------------------------------------------------- all looks, 2D or 3D
 
 let draw3d = null;  // set up the first time 3D is chosen
-function setDimension(dimension) {
+function setScreen(wanted) {
   let problem = '';
-  if (dimension === '3d') {
+  if (wanted === '3d') {
     try {
       draw3d ??= start3d();
     } catch (error) {
       problem = error.message;
-      dimension = '2d';
+      wanted = '2d';
     }
   }
-  is3d = dimension === '3d';
+  screen = document.body.dataset.screen = wanted;
   slowFrames = 0;
-  document.body.classList.toggle('flat', !is3d);
-  for (const b of document.querySelectorAll('#dimension button')) {
-    b.classList.toggle('on', b.dataset.dimension === dimension);
-    b.setAttribute('aria-pressed', b.dataset.dimension === dimension);
+  mainScale = 0;
+  for (const b of document.querySelectorAll('#screens button')) {
+    b.classList.toggle('on', b.dataset.screenIs === screen);
+    b.setAttribute('aria-pressed', b.dataset.screenIs === screen);
   }
-  $('help').textContent = problem || (is3d ? 'Drag to look around, scroll or pinch to come closer' : 'From the front, not to scale');
+  $('help').textContent = problem || (screen === '3d' ? 'Drag to look around, scroll or pinch to come closer' : 'From the front, to scale');
   if (!problem) {
-    saved.view.dimension = dimension;
+    saved.view.screen = screen;
+    if (screen !== 'looks') saved.view.large = screen;
     save();
   }
 }
-for (const b of document.querySelectorAll('#dimension button')) b.onclick = () => setDimension(b.dataset.dimension);
+for (const b of document.querySelectorAll('#screens button')) b.onclick = () => setScreen(b.dataset.screenIs);
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();  // so the browser gives it back
   draw3d = null;
-  if (!is3d) return;
-  setDimension('2d');
+  if (screen !== '3d') return;
+  setScreen('2d');
   $('help').textContent = 'The graphics card dropped the 3D view. Choose 3D to try again.';
 });
 
-function draw() {
-  updateLight();
-  if (is3d) draw3d(); else draw2d();
+// What the stage shows now: `look` blending into `next`. Picks take turns: with every step lit
+// the Christmas ones, like in the Christmas hours, and on walks the others, one for each walk.
+// Looks for any occasion take part in both.
+const BLEND_MS = 3000;  // as config.h
+function onStage() {
+  let list = show === 'picks' ? named(LOOKS) : [];
+  const fitting = list.filter((look) => look.group || look.christmas !== walking);
+  if (fitting.length) list = fitting;
+  if (!list.length) return { look: chosenLook().id, next: chosenLook().id, blend: 1 };
+  if (walking) {
+    const { id } = list[fw.sim_stage_walks() % list.length];
+    return { look: id, next: id, blend: 1 };
+  }
+  const every = getSetting('xmasEveryS') * 1000, turn = Math.floor(fw.sim_stage_now() / every), at = (n) => list[(n + list.length) % list.length].id;
+  return { look: at(turn - 1), next: at(turn), blend: Math.min(1, (fw.sim_stage_now() % every) / BLEND_MS) };
+}
+
+const ledsAt = (pointer, from = fw) => new Uint8Array(from.memory.buffer, pointer, fw.sim_leds() * 3);
+
+// How far each LED has come on now: the engine's plain warm white the way the steps come on,
+// compared with every step lit. Worked out once for each moment and way.
+const gains = { key: '', values: [] };
+function stageGains(entrance, loop) {
+  const key = [fw.sim_stage_now(), entrance, loop, fw.sim_leds()].join();
+  if (gains.key === key) return gains.values;
+  fw.sim_stage_draw(0, 0, 1, -1, 0);
+  const full = ledsAt(fw.sim_stage_picture()).slice();
+  fw.sim_stage_draw(0, 0, 1, entrance, loop);
+  const now = ledsAt(fw.sim_stage_picture());
+  gains.key = key;
+  return gains.values = Float32Array.from({ length: fw.sim_leds() }, (_, i) => Math.min(1, now[i * 3] / Math.max(1, full[i * 3])));
+}
+
+// One look on the stage, from the engine or from shows.cpp. Returns the LEDs' colours and leaves
+// the current in stageMa.
+let stageMa = 0;
+function stageLook(id, entrance, loop) {
+  if (id < FIRST_SHOW) {
+    fw.sim_stage_draw(id, id, 1, entrance, loop);
+    stageMa = fw.sim_stage_current_ma();
+    return ledsAt(fw.sim_stage_picture());
+  }
+  const values = entrance < 0 ? null : stageGains(entrance, loop);
+  const to = new Float32Array(shows.memory.buffer, shows.show_gains(), fw.sim_leds());
+  if (values) to.set(values); else to.fill(1);
+  stageMa = shows.show_draw(id - FIRST_SHOW, fw.sim_stage_now() / 1000, fw.sim_steps(), Math.round(fw.sim_leds() / fw.sim_steps()),
+    getSetting('xmasBright'), getSetting('supplyMa'));
+  return ledsAt(shows.show_picture(), shows);
+}
+function stagePicture(look, next, blend, entrance, loop) {
+  if (look === next || blend >= 1) return stageLook(next, entrance, loop);
+  if (look < FIRST_SHOW && next < FIRST_SHOW) {
+    fw.sim_stage_draw(look, next, blend, entrance, loop);
+    stageMa = fw.sim_stage_current_ma();
+    return ledsAt(fw.sim_stage_picture());
+  }
+  const before = stageLook(look, entrance, loop).slice(), beforeMa = stageMa, after = stageLook(next, entrance, loop);
+  stageMa = beforeMa + (stageMa - beforeMa) * blend;
+  return before.map((v, i) => Math.round(v + (after[i] - v) * blend));
+}
+
+function draw(elapsed = 0) {
+  let picture = ledsAt(fw.sim_picture()), colourful = fw.sim_christmas() === 1;
+  if (show !== 'controller') {
+    const { look, next, blend } = onStage();
+    picture = stagePicture(look, next, blend, walking ? Number($('entrance').value) : -1, 0);
+    colourful = LOOKS[next].colourful;
+  }
+  const wanted = lightScale(colourful);
+  mainScale = mainScale ? mainScale + (wanted - mainScale) * (1 - Math.exp(-elapsed / 700)) : wanted;
+  updateLight(lit, picture, screen === '3d' ? ROWS : RISER_ROWS);
+  if (screen === '3d') draw3d(); else draw2d();
+}
+
+// The small pictures take turns, as many as fit into a few milliseconds, so the page stays quick
+// on a slow computer too.
+let nextCard = 0;
+function drawGallery() {
+  const shown = cards.filter((card) => card.visible && !card.box.classList.contains('hidden')), until = performance.now() + 14;
+  const walk = $('galleryWalk').checked;
+  $('shelves').style.setProperty('--shape', `${view.width + 12} / ${fw.sim_steps() * RISE * 100 + 12}`);
+  for (let n = 0; n < shown.length && performance.now() < until; n++) {
+    const card = shown[nextCard++ % shown.length];
+    const picture = card.entrance >= 0 ? stageLook(card.look, card.entrance, 1) : stageLook(card.look, walk ? 0 : -1, 0);
+    updateLight(small, picture, small.riserRows);
+    const [w, h] = fitCanvas(card.canvas, card.pen, 1.5), metre = w / (small.width + 0.12);
+    paintFront(card.pen, small, w / 2, h - 0.06 * metre, metre, lightScale(LOOKS[card.look].colourful), false);
+  }
 }
 
 // ---------------------------------------------------------------- start
 
 buildSettings();
 showAll();
-if (saved.view.look != null) $('look').value = saved.view.look;
-setShow(saved.view.show === 'look' ? 'look' : 'controller');
+buildGallery();
+showShelves();
+// What was chosen last time; the first in the list on the first visit.
+for (const [id, list] of [['look', LOOKS], ['entrance', ENTRANCES]]) {
+  const before = list.find((entry) => entry.name === saved.view[id]);
+  if (before) $(id).value = before.id;
+}
 startController();
+setShow(['look', 'picks'].includes(saved.view.show) ? saved.view.show : 'controller', saved.view.walking === true);
 showClockInputs(true);
-setDimension(saved.view.dimension === '3d' ? '3d' : '2d');
+setScreen(['2d', '3d'].includes(saved.view.screen) ? saved.view.screen : 'looks');
 
 let last = performance.now(), carry = 0, lastStatus = 0;
 function frame(now) {
   const elapsed = Math.min(250, now - last);
   last = now;
-  if (is3d && !document.hidden) adaptResolution(elapsed);
+  if (screen === '3d' && !document.hidden) adaptResolution(elapsed);
   if (!paused) {
     carry += elapsed * speed;
     const ms = Math.floor(carry);
     carry -= ms;
     runFor(ms);
+    if (screen !== 'looks') fw.sim_stage_run(ms);
   }
-  if (showLook >= 0) {
-    const brightness = getSetting(showLook >= WARM_LOOKS ? 'xmasBright' : 'brightness');
-    fw.sim_draw_look(showLook, engineMs() / 1000, brightness, 1);
-  }
-  draw();
+  if (screen === 'looks') fw.sim_stage_run(Math.round(elapsed));  // the clock's speed is not for the overview
+  if (screen === 'looks') drawGallery(); else draw(elapsed);
   if (now - lastStatus > 200) {
     lastStatus = now;
     showStatus();
@@ -1488,7 +1839,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.simulator = { fw, walk, pulse, setWall, setCamera, startController, setShow, setDimension, draw, get renderScale() { return renderScale; } };  // for the browser console
+window.simulator = { fw, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, get renderScale() { return renderScale; } };  // for the browser console
 </script>
 </body>
 </html>

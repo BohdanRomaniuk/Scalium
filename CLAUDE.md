@@ -17,7 +17,9 @@ overview is `README.md`; everything about the firmware is in `src/Scalium/README
   - `simulator/` — the engine in a browser: `sim.cpp` drives `lib/stairs` like `main.cpp` does
     and is compiled to WebAssembly with Zig; `index.html` plays the sensors and the clock and
     draws the stairs in 2D (a plain canvas, the default) or 3D (WebGL 2). `build.py --simulator`
-    puts both into one page, `firmware/Scalium_<version>_simulator.html`.
+    puts both into one page, `firmware/Scalium_<version>_simulator.html`. `shows.cpp` has looks
+    only the simulator shows. The page uses `engine.wasm`, built before, while that file exists
+    (see `simulator/README.md`).
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
   submodule.
 - `docs/` — logo and README pictures.

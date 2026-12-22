@@ -139,15 +139,33 @@ def build_simulator(env):
     work = HERE / ".pio" / "simulator"
     work.mkdir(parents=True, exist_ok=True)
     zig_env = dict(env, ZIG_GLOBAL_CACHE_DIR=str(work / "zig-cache"), ZIG_LOCAL_CACHE_DIR=str(work / "zig-local"))
-    wasm = work / "scalium.wasm"
-    sources = [SIMULATOR / "sim.cpp", *sorted((HERE / "lib" / "stairs" / "src" / "stairs").glob("*.cpp"))]
-    run(PYTHON, "-m", "ziglang", "c++", "-target", "wasm32-wasi", "-mexec-model=reactor",
-        "-std=gnu++17", "-O2", "-fno-exceptions", "-fno-rtti", "-fvisibility=hidden",
-        f'-DSCALIUM_VERSION="{version()}"', "-I", HERE / "lib" / "stairs" / "src", "-I", HERE / "include",
-        *sources, "-Wl,--export-dynamic", "-Wl,--gc-sections", "-Wl,--strip-debug", "-o", wasm, env=zig_env)
+    stairs = HERE / "lib" / "stairs" / "src"
+    zig = [PYTHON, "-m", "ziglang", "c++", "-std=gnu++17", "-O2", "-I", stairs, "-I", HERE / "include"]
+
+    # The looks for any occasion follow the same rules as the firmware's: checked on this computer.
+    check = work / ("shows_check.exe" if os.name == "nt" else "shows_check")
+    run(*zig, SIMULATOR / "shows_check.cpp", SIMULATOR / "shows.cpp", stairs / "stairs" / "noise.cpp", "-o", check, env=zig_env)
+    run(check)
+
+    def compile_wasm(name, *sources):
+        wasm = work / f"{name}.wasm"
+        run(*zig, "-target", "wasm32-wasi", "-mexec-model=reactor", "-fno-exceptions", "-fno-rtti", "-fvisibility=hidden",
+            f'-DSCALIUM_VERSION="{version()}"', *sources, *sorted((stairs / "stairs").glob("*.cpp")),
+            "-Wl,--export-dynamic", "-Wl,--gc-sections", "-Wl,--strip-debug", "-o", wasm, env=zig_env)
+        return wasm
+
+    engine = compile_wasm("scalium", SIMULATOR / "sim.cpp")
+    shows = compile_wasm("shows", SIMULATOR / "shows_sim.cpp", SIMULATOR / "shows.cpp")
+    # The page needs the proposed looks and the stage, whose sources are not in the repository
+    # yet. Until they are, it gets the engine that was built with them (simulator/README.md).
+    built_before = SIMULATOR / "engine.wasm"
+    if built_before.exists():
+        print("\nUsing simulator/engine.wasm, built before, in place of the engine just compiled")
+        engine = built_before
 
     page = (SIMULATOR / "index.html").read_text(encoding="utf-8")
-    for placeholder, value in (("/*FIRMWARE*/", base64.b64encode(wasm.read_bytes()).decode("ascii")),
+    for placeholder, value in (("/*FIRMWARE*/", base64.b64encode(engine.read_bytes()).decode("ascii")),
+                               ("/*SHOWS*/", base64.b64encode(shows.read_bytes()).decode("ascii")),
                                ("/*VERSION*/", version())):
         if page.count(placeholder) != 1:
             sys.exit(f"simulator/index.html: expected {placeholder} once")

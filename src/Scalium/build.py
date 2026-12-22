@@ -142,9 +142,10 @@ def build_simulator(env):
     stairs = HERE / "lib" / "stairs" / "src"
     zig = [PYTHON, "-m", "ziglang", "c++", "-std=gnu++17", "-O2", "-I", stairs, "-I", HERE / "include"]
 
-    # The looks for any occasion follow the same rules as the firmware's: checked on this computer.
+    looks = [SIMULATOR / "shows.cpp", SIMULATOR / "redrawn.cpp"]
+    # The proposed looks follow the same rules as the firmware's: checked on this computer.
     check = work / ("shows_check.exe" if os.name == "nt" else "shows_check")
-    run(*zig, SIMULATOR / "shows_check.cpp", SIMULATOR / "shows.cpp", stairs / "stairs" / "noise.cpp", "-o", check, env=zig_env)
+    run(*zig, "-pthread", SIMULATOR / "shows_check.cpp", *looks, stairs / "stairs" / "noise.cpp", "-o", check, env=zig_env)
     run(check)
 
     def compile_wasm(name, *sources):
@@ -155,7 +156,7 @@ def build_simulator(env):
         return wasm
 
     engine = compile_wasm("scalium", SIMULATOR / "sim.cpp")
-    shows = compile_wasm("shows", SIMULATOR / "shows_sim.cpp", SIMULATOR / "shows.cpp")
+    shows = compile_wasm("shows", SIMULATOR / "shows_sim.cpp", *looks)
     # The page needs the proposed looks and the stage, whose sources are not in the repository
     # yet. Until they are, it gets the engine that was built with them (simulator/README.md).
     built_before = SIMULATOR / "engine.wasm"

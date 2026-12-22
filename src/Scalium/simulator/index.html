@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scalium simulator</title>
-<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. See all looks side by side, from candlelight and Christmas pictures to a rippling Ukrainian flag, sliding gradients, plasma, fireworks and a galaxy, pick favourites, set the clock, send people up and down, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
+<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. See all looks side by side, from candlelight, Christmas pictures and a rippling Ukrainian flag to gradients, fireworks and koi, compare the old looks with new versions, pick favourites, set the clock, send people up and down, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
 <!--
   The Scalium staircase in the browser. The firmware's own engine (lib/stairs, compiled to
   WebAssembly by `python build.py --simulator`) decides what the LEDs show; this page plays
@@ -78,6 +78,11 @@ textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color:
 #galleryBar label { display: flex; align-items: center; gap: 6px; color: #c9ced4; }
 #gallery h2 { border: 0; padding: 0; margin: 18px 0 10px; color: #c9ced4; }
 .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+.shelf.pairs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 22px 26px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.picture { position: relative; }
+.tag { position: absolute; left: 14px; top: 14px; padding: 2px 8px; border-radius: 9px; background: #000b; color: #c9ced4; font-size: 12px; }
+.tag.new { background: #f0b04a; color: #14181c; font-weight: 600; }
 .card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .card .picture { padding: 0; border: 1px solid #1d2024; border-radius: 8px; overflow: hidden; background: #08090a; }
 .card .picture:hover, .card .picture:focus-visible { border-color: var(--accent); }
@@ -94,6 +99,8 @@ body:not([data-screen="looks"]) .onlyLooks, body[data-screen="looks"] .notLooks 
   #view { height: 56vh; }
   body[data-screen="looks"] #view { height: 86vh; }
   #galleryBar { padding: 54px 16px 10px; }
+  #galleryShow { width: 100%; }
+  #galleryShow button { flex: 1 1 auto; padding: 6px 4px; font-size: 12.5px; }
   #hud .big { font-size: 20px; }
   .shelf { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
   aside { border-left: 0; border-top: 1px solid var(--line); }
@@ -106,7 +113,7 @@ body:not([data-screen="looks"]) .onlyLooks, body[data-screen="looks"] .notLooks 
     <div id="gallery" class="onlyLooks">
       <div id="galleryBar">
         <div class="seg" id="galleryShow" role="group" aria-label="Which looks">
-          <button data-gallery="new">Proposed</button><button data-gallery="now">On the stairs now</button><button data-gallery="picks">My picks</button>
+          <button data-gallery="new">Proposed</button><button data-gallery="redrawn">New versions</button><button data-gallery="now">On the stairs now</button><button data-gallery="picks">My picks</button>
         </div>
         <label><input type="checkbox" id="galleryWalk"> On a walk</label>
       </div>
@@ -292,13 +299,15 @@ const LOOKS = Array.from({ length: fw.sim_look_count() }, (_, id) => {
   return { id, name, note: cString(fw.sim_look_note(id)) || NOTES[name] || '', christmas: fw.sim_look_christmas(id) === 1,
     proposed: id >= fw.sim_effect_count() };
 });
-// Then the looks for any occasion (shows.cpp), by group. `colourful` looks have the brightness of
-// the Christmas ones.
-const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows'];
+// Then the looks of shows.cpp, for any occasion and by group, and of redrawn.cpp, each a new version
+// of one the controller has (`redraws`). `colourful` looks have the brightness of the Christmas ones.
+const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows', 'Living pictures'];
 const FIRST_SHOW = LOOKS.length;
 for (let i = 0; i < shows.show_count(); i++) {
   LOOKS.push({ id: FIRST_SHOW + i, name: cString(shows.show_name(i), shows), note: cString(shows.show_note(i), shows),
     christmas: false, proposed: true, group: SHOW_GROUPS[shows.show_group(i)] });
+  const redraws = shows.show_redraws(i), look = LOOKS.at(-1);
+  if (redraws >= 0) Object.assign(look, { redraws, christmas: LOOKS[redraws].christmas });
 }
 for (const look of LOOKS) look.colourful = look.christmas || Boolean(look.group);
 // How the steps come on; the first way is the controller's.
@@ -560,7 +569,9 @@ const named = (list) => list.filter((entry) => saved.picks.includes(entry.name))
 
 for (const [label, wanted] of [
   ...SHOW_GROUPS.map((group) => [group, (l) => l.group === group]),
-  ['Proposed for every evening', (l) => l.proposed && !l.christmas && !l.group], ['Proposed for Christmas', (l) => l.proposed && l.christmas],
+  ['New versions, every evening', (l) => l.redraws >= 0 && !l.christmas], ['New versions, Christmas', (l) => l.redraws >= 0 && l.christmas],
+  ['Proposed for every evening', (l) => l.proposed && !l.colourful && l.redraws === undefined],
+  ['Proposed for Christmas', (l) => l.proposed && l.christmas && l.redraws === undefined],
   ['Now, every evening', (l) => !l.proposed && !l.christmas], ['Now, Christmas', (l) => !l.proposed && l.christmas]]) {
   const group = document.createElement('optgroup');
   group.label = label;
@@ -572,7 +583,7 @@ const chosenLook = () => LOOKS[Number($('look').value)];
 
 function setShow(mode, walk = walking) {
   show = mode;
-  if (walk && !walking) fw.sim_stage_restart();  // the walk begins at once
+  if (walk && !walking) restartStage();  // the walk begins at once
   walking = walk;
   for (const b of document.querySelectorAll('#showMode button')) b.classList.toggle('on', b.dataset.show === mode);
   for (const b of document.querySelectorAll('#walkMode button')) b.classList.toggle('on', (b.dataset.walk === '1') === walking);
@@ -587,7 +598,7 @@ function setShow(mode, walk = walking) {
 for (const b of document.querySelectorAll('#showMode button')) b.onclick = () => setShow(b.dataset.show);
 for (const b of document.querySelectorAll('#walkMode button')) b.onclick = () => setShow(show, b.dataset.walk === '1');
 $('look').onchange = () => setShow('look');
-$('entrance').onchange = () => { fw.sim_stage_restart(); setShow(show, true); };
+$('entrance').onchange = () => { restartStage(); setShow(show, true); };
 const stepLook = (by) => {
   const ids = [...$('look').options].map((o) => o.value);
   $('look').value = ids[(ids.indexOf($('look').value) + by + ids.length) % ids.length];
@@ -649,11 +660,15 @@ $('picksCopy').onclick = async () => {
 
 const cards = [];
 function buildGallery() {
+  // The look as it is now, then its new version, for each of them.
+  const withOld = (wanted) => LOOKS.filter((l) => l.redraws >= 0 && wanted(l)).flatMap((l) => [LOOKS[l.redraws], l]);
   const shelves = [
     ...SHOW_GROUPS.map((group) => ['new', group, LOOKS.filter((l) => l.group === group)]),
-    ['new', 'For every evening', LOOKS.filter((l) => l.proposed && !l.colourful)],
-    ['new', 'For Christmas', LOOKS.filter((l) => l.proposed && l.christmas)],
+    ['new', 'For every evening', LOOKS.filter((l) => l.proposed && !l.colourful && l.redraws === undefined)],
+    ['new', 'For Christmas', LOOKS.filter((l) => l.proposed && l.christmas && l.redraws === undefined)],
     ['new', 'How the steps come on', ENTRANCES, true],
+    ['redrawn', 'Every evening', withOld((l) => !l.christmas)],
+    ['redrawn', 'Christmas', withOld((l) => l.christmas)],
     ['now', 'Every evening', LOOKS.filter((l) => !l.proposed && !l.christmas)],
     ['now', 'Christmas', LOOKS.filter((l) => !l.proposed && l.christmas)],
   ];
@@ -664,13 +679,14 @@ function buildGallery() {
     if (!list.length) continue;
     const h2 = document.createElement('h2'), shelf = document.createElement('div');
     h2.textContent = title;
-    shelf.className = 'shelf';
+    shelf.className = set === 'redrawn' ? 'shelf pairs' : 'shelf';
+    let pair = null;
     for (const entry of list) {
       const box = document.createElement('div');
       box.className = 'card';
       box.innerHTML = '<button class="picture"><canvas></canvas></button><div class="line"><span class="name"></span><button class="heart">♥</button></div><div class="hint"></div>';
       const card = { box, h2, set, name: entry.name, canvas: box.querySelector('canvas'), heart: box.querySelector('.heart'), visible: false,
-        look: entrances ? entry.look : entry.id, entrance: entrances ? entry.id : -1 };
+        copy: set === 'redrawn' && entry.redraws === undefined, look: entrances ? entry.look : entry.id, entrance: entrances ? entry.id : -1 };
       box.querySelector('.name').textContent = entry.name + (entrances && entry.id === 0 ? ' (now)' : '');
       box.querySelector('.hint').textContent = entry.note;
       const open = box.querySelector('.picture');
@@ -684,7 +700,18 @@ function buildGallery() {
       card.heart.onclick = () => togglePick(entry.name);
       card.pen = card.canvas.getContext('2d');
       cards.push(card);
-      shelf.append(box);
+      if (set === 'redrawn') {
+        const tag = document.createElement('span');
+        tag.className = entry.redraws === undefined ? 'tag' : 'tag new';
+        tag.textContent = entry.redraws === undefined ? 'Now' : 'New';
+        box.querySelector('.picture').append(tag);
+        if (entry.redraws === undefined) {
+          pair = document.createElement('div');
+          pair.className = 'pair';
+          shelf.append(pair);
+        }
+        pair.append(box);
+      } else shelf.append(box);
       seen.observe(box);
     }
     $('shelves').append(h2, shelf);
@@ -693,13 +720,13 @@ function buildGallery() {
 function showShelves() {
   const set = saved.view.gallery ?? 'new';
   for (const b of document.querySelectorAll('#galleryShow button')) b.classList.toggle('on', b.dataset.gallery === set);
-  for (const card of cards) card.box.classList.toggle('hidden', set === 'picks' ? !saved.picks.includes(card.name) : card.set !== set);
+  for (const card of cards) card.box.classList.toggle('hidden', set === 'picks' ? !saved.picks.includes(card.name) || card.copy : card.set !== set);
   for (const h2 of $('shelves').querySelectorAll('h2')) h2.classList.toggle('hidden', !cards.some((c) => c.h2 === h2 && !c.box.classList.contains('hidden')));
 }
 for (const b of document.querySelectorAll('#galleryShow button')) {
   b.onclick = () => { saved.view.gallery = b.dataset.gallery; save(); showShelves(); $('gallery').scrollTop = 0; };
 }
-$('galleryWalk').onchange = () => { if ($('galleryWalk').checked) fw.sim_stage_restart(); };
+$('galleryWalk').onchange = () => { if ($('galleryWalk').checked) restartStage(); };
 
 $('date').onchange = () => { if ($('date').value) setWall($('date').value, saved.view.minute ?? 1080); };
 $('time').onchange = () => {
@@ -791,7 +818,7 @@ function showStatus() {
   } else {
     const shown = LOOKS[onStage().next], entrance = ENTRANCES[Number($('entrance').value)];
     $('hudTime').textContent = shown.name;
-    $('hudLook').textContent = (shown.group ?? (shown.christmas ? 'Christmas' : 'Every evening')) + (walking && entrance.id ? ' · ' + entrance.name : '');
+    $('hudLook').textContent = (shown.group ?? (shown.christmas ? 'Christmas' : 'Every evening') + (shown.redraws >= 0 ? ' · new version' : '')) + (walking && entrance.id ? ' · ' + entrance.name : '');
     $('hudInfo').textContent = `${(stageMa / 1000).toFixed(2)} A from the supply` + running;
   }
   const start = fw.sim_christmas_start();
@@ -1734,6 +1761,11 @@ const ledsAt = (pointer, from = fw) => new Uint8Array(from.memory.buffer, pointe
 // How far each LED has come on now: the engine's plain warm white the way the steps come on,
 // compared with every step lit. Worked out once for each moment and way.
 const gains = { key: '', values: [] };
+function restartStage() {
+  fw.sim_stage_restart();
+  gains.key = '';  // the stage's clock stands still over a restart
+  lastPerson = -1;
+}
 function stageGains(entrance, loop) {
   const key = [fw.sim_stage_now(), entrance, loop, fw.sim_leds()].join();
   if (gains.key === key) return gains.values;
@@ -1747,7 +1779,7 @@ function stageGains(entrance, loop) {
 
 // One look on the stage, from the engine or from shows.cpp. Returns the LEDs' colours and leaves
 // the current in stageMa.
-let stageMa = 0;
+let stageMa = 0, heading = 1, lastPerson = -1;
 function stageLook(id, entrance, loop) {
   if (id < FIRST_SHOW) {
     fw.sim_stage_draw(id, id, 1, entrance, loop);
@@ -1757,8 +1789,13 @@ function stageLook(id, entrance, loop) {
   const values = entrance < 0 ? null : stageGains(entrance, loop);
   const to = new Float32Array(shows.memory.buffer, shows.show_gains(), fw.sim_leds());
   if (values) to.set(values); else to.fill(1);
+  // Which way the walker goes, seen when they set out: then every step is still dark.
+  const person = entrance < 0 ? -1 : fw.sim_stage_person();
+  if (entrance < 0) heading = 1;
+  else if (person >= 0 && lastPerson < 0) heading = person * 2 < fw.sim_steps() ? 1 : -1;
+  lastPerson = person;
   stageMa = shows.show_draw(id - FIRST_SHOW, fw.sim_stage_now() / 1000, fw.sim_steps(), Math.round(fw.sim_leds() / fw.sim_steps()),
-    getSetting('xmasBright'), getSetting('supplyMa'));
+    getSetting(LOOKS[id].colourful ? 'xmasBright' : 'brightness'), getSetting('supplyMa'), heading, getSetting('warmth'));
   return ledsAt(shows.show_picture(), shows);
 }
 function stagePicture(look, next, blend, entrance, loop) {
@@ -1839,7 +1876,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.simulator = { fw, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, get renderScale() { return renderScale; } };  // for the browser console
+window.simulator = { fw, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, stageMa: () => stageMa, restartStage, get renderScale() { return renderScale; } };  // for the browser console
 </script>
 </body>
 </html>

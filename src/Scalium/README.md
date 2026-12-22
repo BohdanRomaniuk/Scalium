@@ -252,7 +252,7 @@ first run downloads the compiler, Zig, pinned in `simulator/requirements.txt`.
 
 | | |
 |---|---|
-| **All looks** | On the picture, and the default: every look side by side, each on small stairs. **Proposed** has the looks the controller does not have yet: Ukraine, gradients over all the stairs and light shows for any occasion, then those for every evening and for Christmas, and other ways the steps could come on. ♥ puts one into **My picks**, a list to copy. |
+| **All looks** | On the picture, and the default: every look side by side, each on small stairs. **Proposed** has the looks the controller does not have yet: Ukraine, gradients over all the stairs, light shows and living pictures for any occasion, then those for every evening and for Christmas, and other ways the steps could come on. **New versions** shows each of the controller's looks beside one redrawn for a staircase. ♥ puts one into **My picks**, a list to copy. |
 | **2D / 3D** | On the picture. 2D shows the stairs from the front with every LED, not to scale. 3D is a staircase in a room, to look around: drag to turn, scroll or pinch to come closer. |
 | **Show** | What the controller shows, one look on its own, or your picks in turn; with every step lit or on a walk. |
 | **Clock** | Date and time, in the controller's time zone (`config.h`), and how fast the clock runs. |
@@ -492,7 +492,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | `src/storage.cpp` | What survives a power cut. |
 | `src/boot_guard.cpp` | Going back to the previous firmware after repeated crashes. |
 | `test/` | The tests, run by `python build.py --test`. |
-| `simulator/` | The simulator: `sim.cpp` drives the engine the way `src/main.cpp` does, `index.html` is the page, `shows.cpp` holds the proposed looks for any occasion; built by `python build.py --simulator`. See its [README](simulator/README.md). |
+| `simulator/` | The simulator: `sim.cpp` drives the engine the way `src/main.cpp` does, `index.html` is the page, `shows.cpp` and `redrawn.cpp` hold proposed looks; built by `python build.py --simulator`. See its [README](simulator/README.md). |
 | `partitions.csv` | Flash layout, identical to the WLED build's. |
 | `build.py`, `requirements.txt`, `platformio.ini` | The build, with every version pinned. |
 | `extra_script.py` | Part of the build: takes the version from `../../version.txt` and makes the full flash image. |

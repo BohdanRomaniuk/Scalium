@@ -1,4 +1,4 @@
-// The looks of shows.cpp for the simulator's page, compiled to a WebAssembly module of its own
+// The looks of shows.cpp and redrawn.cpp for the simulator's page, compiled to a WebAssembly module of its own
 // beside the engine's. The page hands over how far each LED has come on (all the way, or as the
 // engine lights the steps on a walk); brightness and the power limit work as in the engine.
 
@@ -27,16 +27,23 @@ uint8_t toByte(float value, uint32_t led) {
 
 }  // namespace
 
-SIM_EXPORT int show_count() { return shows::kShowCount; }
-SIM_EXPORT const char* show_name(int id) { return shows::kShows[id].name; }
-SIM_EXPORT const char* show_note(int id) { return shows::kShows[id].note; }
-SIM_EXPORT int show_group(int id) { return int(shows::kShows[id].group); }
+SIM_EXPORT int show_count() { return shows::showCount(); }
+SIM_EXPORT const char* show_name(int id) { return shows::showAt(id).name; }
+SIM_EXPORT const char* show_note(int id) { return shows::showAt(id).note; }
+SIM_EXPORT int show_group(int id) { return int(shows::showAt(id).group); }
+// The look of the controller that this one could replace, -1 for a new idea.
+SIM_EXPORT int show_redraws(int id) {
+  const stairs::EffectId look = shows::showAt(id).redraws;
+  return look == stairs::EffectId::Count ? -1 : int(look);
+}
 SIM_EXPORT float* show_gains() { return gains; }  // 0..1 for each LED, filled in by the page
 SIM_EXPORT uint8_t* show_picture() { return picture; }
 
-// Draws one look into show_picture() and returns the current it draws, in mA.
-SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, int brightnessPercent, int supplyMa) {
-  if (id < 0 || id >= shows::kShowCount || steps < 1 || steps > stairs::kMaxSteps || ledsPerStep < 1 ||
+// Draws one look into show_picture() and returns the current it draws, in mA. `direction` is the
+// walker's, +1 up or -1 down; `warmth` the setting, for Warm white.
+SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, int brightnessPercent, int supplyMa,
+                            int direction, int warmth) {
+  if (id < 0 || id >= shows::showCount() || steps < 1 || steps > stairs::kMaxSteps || ledsPerStep < 1 ||
       steps * ledsPerStep > stairs::kMaxLeds) {
     return 0.0;
   }
@@ -44,6 +51,8 @@ SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, 
   stairs::FrameInfo frame;
   frame.t = float(std::fmod(seconds, stairs::kEffectClockWrapS));
   frame.steps = uint8_t(steps);
+  frame.direction = direction < 0 ? -1 : 1;
+  frame.warmth = float(warmth) / 100.0f;
   stairs::PowerModel power;
   power.supplyMa = float(supplyMa);
   power.controllerMa = config::kControllerMa;
@@ -53,7 +62,7 @@ SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, 
   float units = 0.0f;
   for (int i = 0; i < leds; ++i) {
     const float across = ledsPerStep > 1 ? 2.0f * float(i % ledsPerStep) / float(ledsPerStep - 1) - 1.0f : 0.0f;
-    colors[i] = shows::kShows[id].color(frame, uint8_t(i / ledsPerStep), across);
+    colors[i] = shows::showAt(id).color(frame, uint8_t(i / ledsPerStep), across);
     units += colors[i].r + colors[i].g + colors[i].b;
   }
   // As sustainableShare(): the brightness the supply can keep up with every step lit.

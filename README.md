@@ -174,7 +174,7 @@ the USB log, the API and troubleshooting.
 |---|---|
 | [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build, the simulator. |
 | [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
-| [`docs/`](docs) | The logo and the pictures in this README. |
+| [`docs/`](docs) | The logo and the pictures in this README. [`development/`](docs/development) records what was decided for the firmware, why it works and what failed before. |
 | [`version.txt`](version.txt) | The firmware version, the one place it is written. |
 | [`.github/workflows/`](.github/workflows) | The pull request check and the release. |
 | [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |

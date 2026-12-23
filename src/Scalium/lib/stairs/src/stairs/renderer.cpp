@@ -23,6 +23,34 @@ uint8_t toByte(float value, float threshold) {
   return uint8_t(value + threshold);
 }
 
+// The LEDs of a step are drawn a stretch at a time: a step of the usual length in one go, a
+// longer one in a few. `Stretch` knows where on the step each LED of one is. Steps are mostly
+// alike, so what was worked out for the last one is used again.
+class Stretch {
+ public:
+  static constexpr uint16_t kLongest = 40;
+
+  // The stretch that begins at LED `start` of a step with `count` LEDs.
+  void moveTo(uint16_t start, uint16_t count) {
+    if (start == start_ && count == count_) return;
+    start_ = start;
+    count_ = count;
+    leds_ = count - start < kLongest ? uint16_t(count - start) : kLongest;
+    for (uint16_t i = 0; i < leds_; ++i) {
+      across_[i] = count > 1 ? 2.0f * float(start + i) / float(count - 1) - 1.0f : 0.0f;
+    }
+  }
+  uint16_t leds() const { return leds_; }
+  float across(uint16_t i) const { return across_[i]; }
+  void draw(EffectId effect, const FrameInfo& frame, uint8_t step, Color* colors) const {
+    drawStep(effect, frame, step, {across_, leds_, colors});
+  }
+
+ private:
+  uint16_t start_ = 0, count_ = 0, leds_ = 0;
+  float across_[kLongest];
+};
+
 }  // namespace
 
 Layout Layout::uniform(uint8_t steps, uint16_t ledsPerStep) {
@@ -71,6 +99,10 @@ void Renderer::render(Look from, Look to, float blend, const FrameInfo& frame, u
   blend = clamp01(blend);
   from.brightness = blend < 1.0f ? clamp01(from.brightness) : 0.0f;
   to.brightness = blend > 0.0f ? clamp01(to.brightness) : 0.0f;
+  const bool both = blend > 0.0f && blend < 1.0f;
+  const Look& main = blend < 1.0f ? from : to;
+  Stretch stretch;
+  Color colors[Stretch::kLongest], others[Stretch::kLongest];
   for (uint8_t step = 0; step < layout_.steps; ++step) {
     const uint16_t count = layout_.count[step];
     const uint16_t first = layout_.first[step];
@@ -81,35 +113,34 @@ void Renderer::render(Look from, Look to, float blend, const FrameInfo& frame, u
       continue;
     }
 
-    for (uint16_t i = 0; i < count; ++i, out += 3) {
-      const float across = count > 1 ? 2.0f * float(i) / float(count - 1) - 1.0f : 0.0f;
+    for (uint16_t start = 0; start < count; start += Stretch::kLongest) {
+      stretch.moveTo(start, count);
+      stretch.draw(main.effect, frame, step, colors);
+      if (both) stretch.draw(to.effect, frame, step, others);
 
-      // The middle of the step starts fading first, the ends join in later; all of them
-      // arrive at full level together.
-      const float local = (level - kEndLag * std::fabs(across)) / (1.0f - kEndLag);
-      // Squaring makes the fade look even to the eye, which is far more sensitive to
-      // changes at the dark end than at the bright end.
-      float gain = smoothstep(local);
-      gain = gain * gain;
-      if (gain <= 0.0f) {
-        out[0] = out[1] = out[2] = 0;
-        continue;
-      }
+      for (uint16_t i = 0; i < stretch.leds(); ++i, out += 3) {
+        float gain = 1.0f;
+        if (level < 1.0f) {
+          // The middle of the step starts fading first, the ends join in later; all of them
+          // arrive at full level together.
+          const float local = (level - kEndLag * std::fabs(stretch.across(i))) / (1.0f - kEndLag);
+          // Squaring makes the fade look even to the eye, which is far more sensitive to
+          // changes at the dark end than at the bright end.
+          gain = smoothstep(local);
+          gain = gain * gain;
+          if (gain <= 0.0f) {
+            out[0] = out[1] = out[2] = 0;
+            continue;
+          }
+        }
 
-      Color color;
-      if (blend <= 0.0f) {
-        color = scale(effectColor(from.effect, frame, step, across), gain * from.brightness);
-      } else if (blend >= 1.0f) {
-        color = scale(effectColor(to.effect, frame, step, across), gain * to.brightness);
-      } else {
-        color = scale(mix(scale(effectColor(from.effect, frame, step, across), from.brightness),
-                          scale(effectColor(to.effect, frame, step, across), to.brightness), blend),
-                      gain);
+        const Color color = both ? scale(mix(scale(colors[i], from.brightness), scale(others[i], to.brightness), blend), gain)
+                                 : scale(colors[i], gain * main.brightness);
+        const float threshold = roundingThreshold(uint32_t(first) + start + i);
+        out[0] = toByte(color.r, threshold);
+        out[1] = toByte(color.g, threshold);
+        out[2] = toByte(color.b, threshold);
       }
-      const float threshold = roundingThreshold(uint32_t(first) + i);
-      out[0] = toByte(color.r, threshold);
-      out[1] = toByte(color.g, threshold);
-      out[2] = toByte(color.b, threshold);
     }
   }
 }
@@ -146,13 +177,17 @@ float fullPictureMa(const Layout& layout, EffectId effect, const FrameInfo& fram
                     const PowerModel& model) {
   brightness = clamp01(brightness);
   float units = 0.0f;  // all colour values added up, each 0..255
+  Stretch stretch;
+  Color colors[Stretch::kLongest];
   for (uint8_t step = 0; step < layout.steps; ++step) {
-    const uint16_t count = layout.count[step];
-    for (uint16_t i = 0; i < count; ++i) {
-      const float across = count > 1 ? 2.0f * float(i) / float(count - 1) - 1.0f : 0.0f;
-      const Color color = scale(effectColor(effect, frame, step, across), brightness);
-      units += (color.r < 255.0f ? color.r : 255.0f) + (color.g < 255.0f ? color.g : 255.0f) +
-               (color.b < 255.0f ? color.b : 255.0f);
+    for (uint16_t start = 0; start < layout.count[step]; start += Stretch::kLongest) {
+      stretch.moveTo(start, layout.count[step]);
+      stretch.draw(effect, frame, step, colors);
+      for (uint16_t i = 0; i < stretch.leds(); ++i) {
+        const Color color = scale(colors[i], brightness);
+        units += (color.r < 255.0f ? color.r : 255.0f) + (color.g < 255.0f ? color.g : 255.0f) +
+                 (color.b < 255.0f ? color.b : 255.0f);
+      }
     }
   }
   return model.controllerMa + float(layout.leds) * model.ledIdleMa +

@@ -17,7 +17,7 @@ at each end.
 - Optional **third sensor under the stairs**: somebody walking underneath gets the top four
   steps lit, until 10 seconds after they leave. Off until switched on on the page.
 - Optional **Christmas mode**: every day between two times you choose, all steps are lit with
-  twelve colourful looks taking turns, and walking makes no difference.
+  44 colourful looks taking turns, and walking makes no difference.
 - One web page for everything: settings, a live view of the stairs, a list of what the sensors
   reported and what was decided, Wi-Fi, firmware updates.
 
@@ -121,8 +121,52 @@ hours may run over midnight, and the same two times mean all day) all steps are 
 sensors make no difference. With *Start at sunset* ticked, the hours begin at each day's real
 sunset instead (the time in the page header; the night shifts do not move it), and the
 *Every day from* field shows today's sunset. Where the sun does not set that day, the time set
-counts. Twelve looks take turns, each shown for *Next look every* (20 s)
-and blending into the next over 3 seconds:
+counts. 44 looks take turns, each shown for *Next look every* (20 s, so a round takes about
+15 minutes) and blending into the next over 3 seconds. Every fifth look is a Christmas picture.
+
+Christmas pictures, each as large as the whole staircase:
+
+| Look | |
+|---|---|
+| Christmas tree | A tree against a red wall, a string of bulbs winding round it, a star on top. |
+| Snowman | A snowman in a red hat and scarf, looking from side to side while snow falls. |
+| Present | A red box as high as the stairs, with a golden ribbon and bow. |
+| Street lamp | A street lamp on a winter night, snow blowing through its light. |
+| Christmas star | A bright star with a long tail over a town at night. |
+| Gift ribbon | A ribbon, red outside and gold inside, winding up over green. |
+| Paper lanterns | Glowing paper lanterns rising into the night. |
+| Northern lights | Two curtains of green and violet light waving in the night sky. |
+| Candy cane | Red and white stripes winding up a candy cane. |
+
+Gradients and shows for any occasion, over the whole staircase too:
+
+| Look | |
+|---|---|
+| Ukrainian flag | Blue above yellow, rippling in a light wind. |
+| Carpathians | Ridge behind ridge at dawn, mist moving through the valleys. |
+| Turning gradient | One gradient over everything, its direction going round like the hand of a clock. |
+| Watercolour | Six wet paints wandering over the stairs and running into each other. |
+| Satin | Heavy silk in deep, swaying folds, slowly changing colour. |
+| Hourglass | Coloured sand running through the narrow middle of the stairs. |
+| Ripple pool | Rings from four places running through each other on blue-green water. |
+| Day and night | Sunrise, noon, sunset, then the moon and stars: a day in two minutes. |
+| Cotton candy | Pink, peach, lavender and light blue sliding past in soft puffs. |
+| Peacock | Teal, emerald, gold and violet flowing up in feathered arcs. |
+| Ocean depth | Bright turquoise at the top, deep blue at the bottom, sunlight playing in the water. |
+| Fire and ice | Fire from below and ice from above, pushing each other back and forth. |
+| Soap bubble | The shifting colours of a soap film. |
+| Rainbow garland | A rainbow ribbon wound round the stairs like a garland round a tree. |
+| Retro sun | A striped sun over a neon floor that rolls towards the foot of the stairs. |
+| Code rain | Green signs running down the stairs in columns. |
+| Stained glass | A church window in deep colours, the sun wandering behind it. |
+| Pinwheel | A paper pinwheel in four colours, turning in a light wind. |
+| Neon tunnel | Glowing frames flying out of the middle of the stairs. |
+| Kaleidoscope | Six mirrored wedges of coloured glass, turning and changing. |
+| Jewel sparkle | Hundreds of small bulbs twinkling, each in the colour of a gradient sliding behind them. |
+| Fireflies | Fireflies wandering through a dark green wood, glowing on and off. |
+| Beating heart | A big red heart beating, each beat sending a wave of colour outwards. |
+
+Patterns in which each step is a band or a cloud of its own:
 
 | Look | |
 |---|---|
@@ -139,14 +183,14 @@ and blending into the next over 3 seconds:
 | Aurora | Green, blue and violet clouds, like northern lights. |
 | Frost | Deep blue, sky blue and white clouds. |
 
-They come from the SmartChristmasTree sketch in the author's
+These twelve come from the SmartChristmasTree sketch in the author's
 [Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree)
-repository, slowed down and made seamless for stairs: the same rules as for the warm looks
-(no LED changes by more than 3 of 255 levels from one picture to the next, no jump when the
-clock starts again), except that colours are free; nothing is ever close to dark either.
+repository, slowed down and made seamless for stairs. All the Christmas looks keep the rules of
+the warm ones (no LED changes by more than 3 of 255 levels from one picture to the next, no jump
+when the clock starts again), except that colours are free; nothing is ever close to dark either.
 
 Christmas mode has its own *Brightness* (79 %). The power limit holds as always; with 3 A the
-looks reach between 17 % (Pink splash, Frost, Aurora) and 44 % (Fairy lights) before they are
+looks reach between 15 % (Cotton candy, Aurora) and 54 % (Paper lanterns) before they are
 held back. *React: Off* switches Christmas mode off too. When the hours end, at night the
 steps stay lit, showing the last Christmas look, until nobody has moved for 10 s, so nobody is
 left in the dark on the stairs; by day they fade out at once.
@@ -451,7 +495,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | | |
 |---|---|
 | `include/config.h` | Which end is the top, current per LED, fade times, names. |
-| `lib/stairs/` | All the logic, in plain C++ with no hardware in it: `sensor` (signal clean-up), `walk` (which steps are lit), `sun` (sunrise and sunset), `effects` and `renderer` (the picture), `settings`, `pins` (which pins may be chosen), `shape` (steps and LEDs), `engine` (all of it as one object: sensors in, pictures out). |
+| `lib/stairs/` | All the logic, in plain C++ with no hardware in it: `sensor` (signal clean-up), `walk` (which steps are lit), `sun` (sunrise and sunset), `effects`, `christmas`, `christmas_pictures` and `shows` (the looks), `renderer` (the picture), `settings`, `pins` (which pins may be chosen), `shape` (steps and LEDs), `engine` (all of it as one object: sensors in, pictures out). |
 | `src/main.cpp` | The lights task: reads the pins a thousand times a second, sends 50 pictures a second. |
 | `src/led_output.cpp` | The LED strip, driven by [FastLED](https://github.com/FastLED/FastLED). It sends the engine's pictures unchanged: brightness and the power limit are already in them. |
 | `src/network.cpp`, `src/web.cpp`, `src/web_page.h` | Wi-Fi, the clock, the page and its API. A separate task on the other processor core, so a slow phone or a missing router never delays a step lighting up. |
@@ -505,10 +549,11 @@ under **Wiring and power**. Steps of different lengths are supported by the logi
 in `lib/stairs/src/stairs/renderer.h`); the page offers only steps of one length, and
 `layoutOf()` in `lib/stairs/src/stairs/shape.cpp` builds the layout from the settings.
 
-A new warm look is one more entry in `EffectId` before `BlendWave`, a name in `effectName()`, a
-case in `effectColor()` and its weight in `lookWeight()` (`lib/stairs/src/stairs/effects.h`
+A new warm look is one more entry in `EffectId` before `ChristmasTree`, a name in `effectName()`,
+a case in `warmColor()` and its weight in `lookWeight()` (`lib/stairs/src/stairs/effects.h`
 and `effects.cpp`), and a higher upper limit for `effect` in `settings.h`. A new Christmas look
-is an entry before `Count`, a name, and a case in `christmasColor()`
-(`lib/stairs/src/stairs/christmas.cpp`). The build and the tests point out whichever of these
-was forgotten, and check by themselves that the new look follows the rules above, never
+is an entry among the Christmas looks, at the place where it should have its turn, a name, and a
+function in `shows.cpp` or `christmas_pictures.cpp` (same folder) with its case at the end of
+that file; `picture.h` has what to draw it with. The build and the tests point out whichever of
+these was forgotten, and check by themselves that the new look follows the rules above, never
 flickers and stays within the power supply.

@@ -52,6 +52,11 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
 - **Steps and LEDs per step** are settings too (`stairs/shape.h`: at most 32 steps and
   `kMaxLeds` LEDs). The LED buffers are sized for `kMaxLeds`; the engine and FastLED are set
   up for the stored values at start-up, so a change restarts the controller.
+- **Looks** draw a whole step at once (`drawStep()`, `stairs/effects.h`). What is the same for
+  the step is worked out once, outside `row.paint()`. The strip leaves about 4 ms of every 20 ms
+  for drawing, and the ESP32 is slow at divisions, roots and sines: multiply instead of
+  dividing, and use the curves of `stairs/picture.h`. The Christmas looks are played in the
+  order of `EffectId`.
 - **Power limit**: the engine dims each picture to stay within the `supplyMa` setting.
   FastLED's own power limit stays off; it would dim a second time.
 - **FastLED is device-only.** It does not build for the native test environment on Windows,

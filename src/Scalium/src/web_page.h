@@ -282,6 +282,16 @@ const UK = {
   'Emerald': 'Смарагд', 'Party': 'Свято', 'Rainbow': 'Веселка', 'Dusk': 'Сутінки', 'Landscape': 'Пейзаж',
   'Two sines': 'Дві синусоїди', 'Pink splash': 'Рожевий сплеск', 'Lagoon': 'Лагуна', 'Fairy lights': 'Гірлянда',
   'Aurora': 'Полярне сяйво', 'Frost': 'Іній',
+  'Christmas tree': 'Ялинка', 'Snowman': 'Сніговик', 'Present': 'Подарунок', 'Street lamp': 'Вуличний ліхтар',
+  'Christmas star': 'Різдвяна зірка', 'Gift ribbon': 'Подарункова стрічка', 'Paper lanterns': 'Паперові ліхтарики',
+  'Northern lights': 'Північне сяйво', 'Candy cane': 'Карамельна тростинка',
+  'Ukrainian flag': 'Прапор України', 'Carpathians': 'Карпати', 'Turning gradient': 'Обертовий градієнт',
+  'Watercolour': 'Акварель', 'Satin': 'Атласний шовк', 'Hourglass': 'Пісочний годинник', 'Ripple pool': 'Кола на воді',
+  'Day and night': 'День і ніч', 'Cotton candy': 'Солодка вата', 'Peacock': 'Павич', 'Ocean depth': 'Глибини океану',
+  'Fire and ice': 'Вогонь і лід', 'Soap bubble': 'Мильна бульбашка', 'Rainbow garland': 'Веселкова гірлянда',
+  'Retro sun': 'Ретросонце', 'Code rain': 'Цифровий дощ', 'Stained glass': 'Вітраж', 'Pinwheel': 'Вітрячок',
+  'Neon tunnel': 'Неоновий тунель', 'Kaleidoscope': 'Калейдоскоп', 'Jewel sparkle': 'Блиск самоцвітів',
+  'Fireflies': 'Світлячки', 'Beating heart': 'Серцебиття',
 
   // now
   'Christmas mode: {0}': 'Різдвяний режим: {0}',

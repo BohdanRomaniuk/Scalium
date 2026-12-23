@@ -53,7 +53,7 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
   one on every walk.
   Nothing blinks; no LED changes faster than a slow breath.
 - **Christmas mode.** Every day between two times you choose, or from sunset, all steps glow
-  with twelve colourful looks taking turns, and walking makes no difference.
+  with 44 colourful looks taking turns, and walking makes no difference.
 - **Under the stairs.** An optional third sensor lights the top steps for whoever walks
   underneath.
 - **Within the power supply.** The picture is dimmed whenever it would need more current
@@ -97,10 +97,11 @@ not a plain walk is described in [How it decides](src/Scalium/README.md#how-it-d
 ### Christmas mode
 
 <p align="center">
-  <img src="docs/christmas-looks.png" alt="The twelve Christmas looks, each shown as the 14 steps of the staircase">
+  <img src="docs/christmas-looks.png" alt="The 44 Christmas looks, each shown as the 14 steps of the staircase">
 </p>
 
-Twelve looks adapted from the SmartChristmasTree sketch in
+44 looks take turns: Christmas pictures and colour shows as large as the whole staircase, and
+twelve patterns adapted from the SmartChristmasTree sketch in
 [Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree),
 slowed down and made seamless for stairs. Each tile above is the whole staircase, one row per
 step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
@@ -192,4 +193,4 @@ both firmware files is published by hand, by pushing the tag `v<version>`
   base of the `src/wled/` build.
 - [FastLED](https://github.com/FastLED/FastLED): drives the LED strip, and its palettes, with the
   SmartChristmasTree sketch in [Luminance](https://github.com/BohdanRomaniuk/Luminance), are the
-  origin of the Christmas looks.
+  origin of twelve of the Christmas looks.

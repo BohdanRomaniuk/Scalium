@@ -3,8 +3,9 @@
 
 #include "stairs/effects.h"
 #include "stairs/noise.h"
+#include "stairs/picture.h"
 
-// The Christmas looks: the effects of the SmartChristmasTree sketch in the Luminance
+// Twelve of the Christmas looks: the effects of the SmartChristmasTree sketch in the Luminance
 // repository, redrawn for a staircase.
 //
 // The sketch drove a strip of 60 LEDs on a tree and changed effect every ten seconds:
@@ -103,17 +104,11 @@ constexpr Color kTree{10.0f, 60.0f, 24.0f};
 constexpr Color kBulbs[] = {{255, 20, 8}, {255, 150, 24}, {30, 255, 60}, {40, 90, 255}, {255, 40, 140}, {255, 210, 160}};
 constexpr uint32_t kBulbCount = sizeof(kBulbs) / sizeof(kBulbs[0]);
 
-float wrap01(float x) { return x - std::floor(x); }
-
 // 0 -> 1 -> 0 while x goes from one whole number to the next: runs through a palette whose
 // two ends do not match and back again, without a jump.
 float pingPong(float x) {
   const float f = wrap01(x);
   return f < 0.5f ? 2.0f * f : 2.0f - 2.0f * f;
-}
-
-Color add(Color a, Color b) {
-  return {std::fmin(a.r + b.r, 255.0f), std::fmin(a.g + b.g, 255.0f), std::fmin(a.b + b.b, 255.0f)};
 }
 
 // 0 at the first step, 1 at the last.

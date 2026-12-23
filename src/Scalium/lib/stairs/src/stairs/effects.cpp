@@ -174,33 +174,66 @@ EffectId nextChristmasLook(EffectId current) {
 
 const char* effectName(EffectId id) {
   switch (id) {
-    case EffectId::WarmWhite:   return "Warm white";
-    case EffectId::Candlelight: return "Candlelight";
-    case EffectId::Embers:      return "Embers";
-    case EffectId::Sunset:      return "Sunset";
-    case EffectId::GoldenTide:  return "Golden tide";
-    case EffectId::Lava:        return "Lava";
-    case EffectId::Honey:       return "Honey";
-    case EffectId::WarmMist:    return "Warm mist";
-    case EffectId::BlendWave:   return "Blend wave";
-    case EffectId::Emerald:     return "Emerald";
-    case EffectId::Party:       return "Party";
-    case EffectId::Rainbow:     return "Rainbow";
-    case EffectId::Dusk:        return "Dusk";
-    case EffectId::Landscape:   return "Landscape";
-    case EffectId::TwoSines:    return "Two sines";
-    case EffectId::PinkSplash:  return "Pink splash";
-    case EffectId::Lagoon:      return "Lagoon";
-    case EffectId::FairyLights: return "Fairy lights";
-    case EffectId::Aurora:      return "Aurora";
-    case EffectId::Frost:       return "Frost";
-    case EffectId::Count:       break;
+    case EffectId::WarmWhite:       return "Warm white";
+    case EffectId::Candlelight:     return "Candlelight";
+    case EffectId::Embers:          return "Embers";
+    case EffectId::Sunset:          return "Sunset";
+    case EffectId::GoldenTide:      return "Golden tide";
+    case EffectId::Lava:            return "Lava";
+    case EffectId::Honey:           return "Honey";
+    case EffectId::WarmMist:        return "Warm mist";
+    case EffectId::ChristmasTree:   return "Christmas tree";
+    case EffectId::TurningGradient: return "Turning gradient";
+    case EffectId::BlendWave:       return "Blend wave";
+    case EffectId::UkrainianFlag:   return "Ukrainian flag";
+    case EffectId::Kaleidoscope:    return "Kaleidoscope";
+    case EffectId::Snowman:         return "Snowman";
+    case EffectId::Party:           return "Party";
+    case EffectId::OceanDepth:      return "Ocean depth";
+    case EffectId::RetroSun:        return "Retro sun";
+    case EffectId::Emerald:         return "Emerald";
+    case EffectId::Present:         return "Present";
+    case EffectId::RipplePool:      return "Ripple pool";
+    case EffectId::Watercolour:     return "Watercolour";
+    case EffectId::Dusk:            return "Dusk";
+    case EffectId::Peacock:         return "Peacock";
+    case EffectId::StreetLamp:      return "Street lamp";
+    case EffectId::CottonCandy:     return "Cotton candy";
+    case EffectId::Landscape:       return "Landscape";
+    case EffectId::FireAndIce:      return "Fire and ice";
+    case EffectId::NeonTunnel:      return "Neon tunnel";
+    case EffectId::ChristmasStar:   return "Christmas star";
+    case EffectId::PinkSplash:      return "Pink splash";
+    case EffectId::JewelSparkle:    return "Jewel sparkle";
+    case EffectId::Carpathians:     return "Carpathians";
+    case EffectId::Lagoon:          return "Lagoon";
+    case EffectId::GiftRibbon:      return "Gift ribbon";
+    case EffectId::SoapBubble:      return "Soap bubble";
+    case EffectId::Hourglass:       return "Hourglass";
+    case EffectId::TwoSines:        return "Two sines";
+    case EffectId::StainedGlass:    return "Stained glass";
+    case EffectId::PaperLanterns:   return "Paper lanterns";
+    case EffectId::BeatingHeart:    return "Beating heart";
+    case EffectId::Rainbow:         return "Rainbow";
+    case EffectId::CodeRain:        return "Code rain";
+    case EffectId::Satin:           return "Satin";
+    case EffectId::NorthernLights:  return "Northern lights";
+    case EffectId::Pinwheel:        return "Pinwheel";
+    case EffectId::Frost:           return "Frost";
+    case EffectId::RainbowGarland:  return "Rainbow garland";
+    case EffectId::FairyLights:     return "Fairy lights";
+    case EffectId::CandyCane:       return "Candy cane";
+    case EffectId::DayAndNight:     return "Day and night";
+    case EffectId::Aurora:          return "Aurora";
+    case EffectId::Fireflies:       return "Fireflies";
+    case EffectId::Count:           break;
   }
   return "";
 }
 
-Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float across) {
-  if (isChristmasLook(id)) return christmasColor(id, frame, step, across);
+namespace {
+
+Color warmColor(EffectId id, const FrameInfo& frame, uint8_t step, float across) {
   switch (id) {
     case EffectId::Candlelight: return candlelight(frame, step, across);
     case EffectId::Embers:      return embers(frame, step, across);
@@ -212,6 +245,22 @@ Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float acros
     default:                    break;
   }
   return mix(kLightWhite, kDeepAmber, clamp01(frame.warmth));
+}
+
+}  // namespace
+
+void drawStep(EffectId id, const FrameInfo& frame, uint8_t step, const Row& row) {
+  if (!isChristmasLook(id)) {
+    row.paint([&](float across) { return warmColor(id, frame, step, across); });
+  } else if (!drawChristmasPicture(id, frame, step, row) && !drawShow(id, frame, step, row)) {
+    row.paint([&](float across) { return christmasColor(id, frame, step, across); });
+  }
+}
+
+Color effectColor(EffectId id, const FrameInfo& frame, uint8_t step, float across) {
+  Color color;
+  drawStep(id, frame, step, {&across, 1, &color});
+  return color;
 }
 
 }  // namespace stairs

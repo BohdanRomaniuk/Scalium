@@ -253,7 +253,7 @@ void addPins(Json& json, const char* key, const uint8_t* pins, uint8_t count) {
 }
 
 void sendSettings(const stairs::Settings& settings, bool restarting = false) {
-  Json json(2000);
+  Json json(2200);
   json.object();
   if (restarting) json.add("restarting", true);
   json.object("values");

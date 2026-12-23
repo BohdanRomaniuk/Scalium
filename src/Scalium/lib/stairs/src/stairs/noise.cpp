@@ -1,9 +1,5 @@
 #include "stairs/noise.h"
 
-#include <cmath>
-
-#include "stairs/color.h"
-
 namespace stairs {
 
 // Integer mixing function: every input bit affects every output bit.
@@ -16,33 +12,23 @@ uint32_t hash32(uint32_t x) {
   return x;
 }
 
-namespace {
-
-// Random value in 0..1 for one grid point. The coordinates wrap at kNoisePeriod.
-float gridValue(int32_t ix, int32_t iy, uint32_t seed) {
-  const uint32_t wrap = kNoisePeriod - 1;
-  const uint32_t cell = (uint32_t(ix) & wrap) | ((uint32_t(iy) & wrap) << 8);
-  return float(hash32(cell ^ hash32(seed + 0x9e3779b9U)) >> 8) * (1.0f / 16777216.0f);
+void NoiseRow::moveTo(int32_t ix, int32_t iy) {
+  const uint32_t pattern = hash32(seed_ + 0x9e3779b9U);
+  // Random value in 0..1 for one grid point. The coordinates wrap at kNoisePeriod.
+  auto gridValue = [pattern](int32_t x, int32_t y) {
+    const uint32_t wrap = kNoisePeriod - 1;
+    const uint32_t cell = (uint32_t(x) & wrap) | ((uint32_t(y) & wrap) << 8);
+    return float(hash32(cell ^ pattern) >> 8) * (1.0f / 16777216.0f);
+  };
+  a_ = gridValue(ix, iy);
+  b_ = gridValue(ix + 1, iy);
+  c_ = gridValue(ix, iy + 1);
+  d_ = gridValue(ix + 1, iy + 1);
+  ix_ = ix;
+  iy_ = iy;
+  known_ = true;
 }
 
-}  // namespace
-
-float noise2(float x, float y, uint32_t seed) {
-  const float fx = std::floor(x);
-  const float fy = std::floor(y);
-  const int32_t ix = int32_t(fx);
-  const int32_t iy = int32_t(fy);
-  const float tx = smoothstep(x - fx);
-  const float ty = smoothstep(y - fy);
-
-  const float a = gridValue(ix, iy, seed);
-  const float b = gridValue(ix + 1, iy, seed);
-  const float c = gridValue(ix, iy + 1, seed);
-  const float d = gridValue(ix + 1, iy + 1, seed);
-
-  const float top = a + (b - a) * tx;
-  const float bottom = c + (d - c) * tx;
-  return top + (bottom - top) * ty;
-}
+float noise2(float x, float y, uint32_t seed) { return NoiseRow(seed).at(x, y); }
 
 }  // namespace stairs

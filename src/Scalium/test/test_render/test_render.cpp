@@ -58,6 +58,22 @@ void test_every_effect_has_a_name() {
   }
 }
 
+// ... and every Christmas look its own drawing: without one it would be a single plain colour.
+void test_every_christmas_look_has_a_drawing() {
+  for (uint8_t e = kWarmLookCount; e < kEffectCount; ++e) {
+    const FrameInfo frame = frameAt(12.3f);
+    const Color corner = effectColor(EffectId(e), frame, 0, -1.0f);
+    bool varies = false;
+    for (uint8_t step = 0; step < kSteps; ++step) {
+      for (float across = -1.0f; across <= 1.0f; across += 0.25f) {
+        const Color c = effectColor(EffectId(e), frame, step, across);
+        varies = varies || std::fabs(c.r - corner.r) + std::fabs(c.g - corner.g) + std::fabs(c.b - corner.b) > 20.0f;
+      }
+    }
+    TEST_ASSERT_TRUE_MESSAGE(varies, effectName(EffectId(e)));
+  }
+}
+
 // "Warm" has a checkable meaning: never more green than red, never more blue than green.
 void test_every_warm_look_is_warm_and_in_range() {
   forEveryLed(0, kWarmLookCount, [](EffectId id, const FrameInfo&, uint8_t, Color c) {
@@ -78,6 +94,57 @@ void test_christmas_looks_are_in_range_and_never_dark() {
     TEST_ASSERT_TRUE_MESSAGE(c.b >= 0.0f && c.b <= 255.0f, name);
     TEST_ASSERT_TRUE_MESSAGE(std::fmax(c.r, std::fmax(c.g, c.b)) >= 48.0f, name);
   });
+}
+
+// Many Christmas looks are pictures of the whole staircase, so they must fit any staircase, and
+// steps with any number of LEDs.
+void test_christmas_looks_fit_every_staircase() {
+  for (uint8_t e = kWarmLookCount; e < kEffectCount; ++e) {
+    const char* name = effectName(EffectId(e));
+    for (uint8_t steps : {1, 2, 5, 21, 32}) {
+      for (uint16_t leds : {1, 7, 100}) {
+        std::vector<float> across(leds);
+        std::vector<Color> colors(leds);
+        for (uint16_t i = 0; i < leds; ++i) across[i] = leds > 1 ? 2.0f * float(i) / float(leds - 1) - 1.0f : 0.0f;
+        for (float t : {0.0f, 7.7f, 130.0f, 2011.0f}) {
+          FrameInfo frame = frameAt(t);
+          frame.steps = steps;
+          for (uint8_t step = 0; step < steps; ++step) {
+            drawStep(EffectId(e), frame, step, {across.data(), leds, colors.data()});
+            for (const Color& c : colors) {
+              TEST_ASSERT_TRUE_MESSAGE(c.r >= 0.0f && c.g >= 0.0f && c.b >= 0.0f, name);
+              TEST_ASSERT_TRUE_MESSAGE(c.r <= 255.0f && c.g <= 255.0f && c.b <= 255.0f, name);
+              TEST_ASSERT_TRUE_MESSAGE(std::fmax(c.r, std::fmax(c.g, c.b)) >= 48.0f, name);
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// A look draws a step in one go and may remember things from one LED to the next. That must not
+// show: every LED looks the same as when it is drawn alone, whatever was in its place before.
+void test_a_whole_step_is_drawn_like_its_leds_one_by_one() {
+  float across[kLedsPerStep];
+  Color colors[kLedsPerStep];
+  for (int i = 0; i < kLedsPerStep; ++i) across[i] = 2.0f * float(i) / float(kLedsPerStep - 1) - 1.0f;
+  for (uint8_t e = 0; e < kEffectCount; ++e) {
+    const char* name = effectName(EffectId(e));
+    for (float t : {0.0f, 33.3f, 1717.0f}) {
+      const FrameInfo frame = frameAt(t);
+      for (uint8_t step = 0; step < kSteps; ++step) {
+        for (Color& c : colors) c = {NAN, NAN, NAN};
+        drawStep(EffectId(e), frame, step, {across, kLedsPerStep, colors});
+        for (int i = 0; i < kLedsPerStep; ++i) {
+          const Color alone = effectColor(EffectId(e), frame, step, across[i]);
+          TEST_ASSERT_EQUAL_FLOAT_MESSAGE(alone.r, colors[i].r, name);
+          TEST_ASSERT_EQUAL_FLOAT_MESSAGE(alone.g, colors[i].g, name);
+          TEST_ASSERT_EQUAL_FLOAT_MESSAGE(alone.b, colors[i].b, name);
+        }
+      }
+    }
+  }
 }
 
 // "Calm": no LED may ever be close to dark while its step is lit, and none may jump.
@@ -172,7 +239,7 @@ void test_looks_change_from_walk_to_walk() {
 
 // Christmas mode shows its looks in turn, every one of them, and none of the warm ones.
 void test_christmas_looks_come_in_turn() {
-  TEST_ASSERT_EQUAL(12, kChristmasLookCount);
+  TEST_ASSERT_EQUAL(44, kChristmasLookCount);
   EffectId look = nextChristmasLook(EffectId::Lava);  // coming from a warm look: the first one
   TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));
   for (uint8_t i = 1; i < kChristmasLookCount; ++i) {
@@ -321,6 +388,29 @@ void test_one_look_blends_into_another() {
   TEST_ASSERT_INT_WITHIN(1, int((a.b + b.b) / 2), out[2]);
   renderer.render(from, to, 1.0f, frame, rgb.data());
   TEST_ASSERT_INT_WITHIN(1, int(b.g), out[1]);
+}
+
+// Steps longer than the renderer draws in one go come out without a seam.
+void test_long_steps_are_drawn_whole() {
+  constexpr uint16_t kLong = 130;
+  Renderer renderer(Layout::uniform(3, kLong));
+  std::vector<uint8_t> rgb(3 * kLong * 3 + 1, 0xAA);
+  bool lit[kMaxSteps];
+  for (bool& step : lit) step = true;
+  renderer.advance(lit, 1000, 0, 0);
+  FrameInfo frame = frameAt(30.0f);
+  frame.steps = 3;
+  renderer.render(EffectId::TurningGradient, frame, 0.5f, rgb.data());
+  for (uint8_t step = 0; step < 3; ++step) {
+    for (uint16_t i = 0; i < kLong; ++i) {
+      const Color c = effectColor(EffectId::TurningGradient, frame, step, 2.0f * float(i) / float(kLong - 1) - 1.0f);
+      const uint8_t* out = rgb.data() + (step * kLong + i) * 3;
+      TEST_ASSERT_INT_WITHIN(1, int(c.r * 0.5f), out[0]);
+      TEST_ASSERT_INT_WITHIN(1, int(c.g * 0.5f), out[1]);
+      TEST_ASSERT_INT_WITHIN(1, int(c.b * 0.5f), out[2]);
+    }
+  }
+  TEST_ASSERT_EQUAL(0xAA, rgb.back());  // and nothing is written past the end
 }
 
 // Each step can fade out at its own pace.
@@ -475,8 +565,11 @@ void tearDown() {}
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_every_effect_has_a_name);
+  RUN_TEST(test_every_christmas_look_has_a_drawing);
   RUN_TEST(test_every_warm_look_is_warm_and_in_range);
   RUN_TEST(test_christmas_looks_are_in_range_and_never_dark);
+  RUN_TEST(test_christmas_looks_fit_every_staircase);
+  RUN_TEST(test_a_whole_step_is_drawn_like_its_leds_one_by_one);
   RUN_TEST(test_every_effect_is_calm);
   RUN_TEST(test_effects_are_seamless_when_the_clock_restarts);
   RUN_TEST(test_noise_is_smooth_bounded_and_repeats);
@@ -488,6 +581,7 @@ int main() {
   RUN_TEST(test_step_fades_in_from_the_middle_and_out_again);
   RUN_TEST(test_brightness_scales_the_picture);
   RUN_TEST(test_one_look_blends_into_another);
+  RUN_TEST(test_long_steps_are_drawn_whole);
   RUN_TEST(test_steps_fade_out_at_their_own_pace);
   RUN_TEST(test_power_limit_leaves_a_modest_picture_alone);
   RUN_TEST(test_power_limit_always_holds);

@@ -666,7 +666,7 @@ void test_christmas_looks_change_in_turn() {
     look = nextChristmasLook(look);
     TEST_ASSERT_EQUAL_MESSAGE(int(look), int(rig.state().effect), effectName(look));
   }
-  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));  // all twelve, and round again
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));  // all of them, and round again
   TEST_ASSERT_TRUE(rig.largestJump() <= 3);
 }
 
@@ -761,7 +761,7 @@ void test_christmas_brightness_and_power() {
     rig.startWatching();
     const EffectId look = rig.state().effect;
     rig.runUntil(start + 4900);
-    printf("  %-13s shown at %4.1f %%, highest draw %4.0f mA\n", effectName(look),
+    printf("  %-16s shown at %4.1f %%, highest draw %4.0f mA\n", effectName(look),
            rig.state().brightnessShown * 100.0f, rig.highestCurrentMa());
     TEST_ASSERT_TRUE_MESSAGE(rig.highestCurrentMa() <= 3000.0f, effectName(look));
     rig.runUntil(start + 5000);

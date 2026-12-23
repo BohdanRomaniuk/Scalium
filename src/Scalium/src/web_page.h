@@ -335,6 +335,8 @@ const UK = {
   // what happened
   'Sensor at the first step fired': 'Спрацював датчик біля першої сходинки',
   'Sensor at the last step fired': 'Спрацював датчик біля останньої сходинки',
+  'Sensor at the first step still sees movement': 'Датчик біля першої сходинки й досі бачить рух',
+  'Sensor at the last step still sees movement': 'Датчик біля останньої сходинки й досі бачить рух',
   ': lights on from there': ': світло вмикається від нього',
   'Movement ignored: the stairs were resting': 'Рух проігноровано: сходи не реагували на рух',
   'Movement ignored {0} times: the stairs were resting': 'Рух проігноровано {0} {P0:раз|рази|разів}: сходи не реагували на рух',
@@ -684,6 +686,7 @@ function eventText(e) {
   const fired = t('Sensor at the ' + where + ' step fired');
   switch (e.type) {
     case 'started': return fired + t(': lights on from there');
+    case 'still_moving': return t('Sensor at the ' + where + ' step still sees movement') + t(': lights on from there');
     case 'ignored': return e.n > 1 ? t('Movement ignored {0} times: the stairs were resting', e.n) : t('Movement ignored: the stairs were resting');
     case 'after_dark': return e.n > 1 ? t('Movement ignored {0} times: the stairs had just gone dark', e.n) : t('Movement ignored: the stairs had just gone dark');
     case 'joined': return fired + t(' again: now expecting {0} arrivals at the other end', e.n);

@@ -38,8 +38,10 @@ void WalkController::note(WalkEventType type, End end) {
 
 void WalkController::update(uint32_t nowMs, SensorReading first, SensorReading last, bool armed) {
   newEvents_ = 0;
-  if (first.triggered) onTrigger(End::First, nowMs, armed);
-  if (last.triggered) onTrigger(End::Last, nowMs, armed);
+  // Movement that goes on begins a walk just as a sensor that fires does, and nothing else.
+  const bool mayBegin = armed && phase_ == Phase::Idle;
+  if (first.triggered || (mayBegin && first.stillMoving)) onTrigger(End::First, first, nowMs, armed);
+  if (last.triggered || (mayBegin && last.stillMoving)) onTrigger(End::Last, last, nowMs, armed);
 
   // All time comparisons are written as "now - then >= duration". With unsigned numbers
   // that stays correct when the millisecond counter wraps round after 49 days.
@@ -63,7 +65,7 @@ void WalkController::update(uint32_t nowMs, SensorReading first, SensorReading l
   if (phase_ == Phase::SweepOff && !offWave_.running) phase_ = Phase::Idle;
 }
 
-void WalkController::onTrigger(End end, uint32_t nowMs, bool armed) {
+void WalkController::onTrigger(End end, SensorReading sensor, uint32_t nowMs, bool armed) {
   switch (phase_) {
     case Phase::Idle:
     case Phase::SweepOff:
@@ -71,7 +73,7 @@ void WalkController::onTrigger(End end, uint32_t nowMs, bool armed) {
       // their end; the steps that are still lit simply stay lit.
       if (armed) {
         startWalk(end, nowMs);
-        note(WalkEventType::Started, end);
+        note(sensor.triggered ? WalkEventType::Started : WalkEventType::StillMoving, end);
       } else {
         note(WalkEventType::Ignored, end);
       }

@@ -83,6 +83,7 @@ const char* reasonName(stairs::ArmReason reason) {
 const char* eventName(stairs::WalkEventType type) {
   switch (type) {
     case stairs::WalkEventType::Started:      return "started";
+    case stairs::WalkEventType::StillMoving:  return "still_moving";
     case stairs::WalkEventType::Ignored:      return "ignored";
     case stairs::WalkEventType::Joined:       return "joined";
     case stairs::WalkEventType::BothEnds:     return "both_ends";

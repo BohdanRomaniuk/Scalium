@@ -12,6 +12,7 @@ at each end.
   Nothing blinks, nothing moves faster than a slow breath.
 - Short blips on a sensor wire are ignored, and right after going dark the stairs **do not
   light up again by themselves**, which a noisy sensor wire could otherwise make them do.
+  Somebody who goes on moving in front of a sensor gets the light back all the same.
 - Whenever the two sensors do not add up to one person walking one way, it **stays lit** and
   switches off by a timer. It never guesses its way into leaving somebody in the dark.
 - Optional **third sensor under the stairs**: somebody walking underneath gets the top four
@@ -62,6 +63,7 @@ dark under a person, and when in doubt the stairs stay lit.**
 | A sensor reports movement without a break for three minutes | It is taken to be faulty and ignored until it goes quiet. The page shows it in red. |
 | A sensor is already high when the controller starts | Not a walk: motion sensors do that while they warm up. |
 | A sensor fires within 3 s of the stairs going dark (*Ignore sensors after going dark*) | Ignored, and listed as such. The strip's current switching off can make a sensor wire report movement, and the stairs would light up again and again with nobody there. *Try it* still works. |
+| Somebody goes on moving in front of a sensor after the stairs have gone dark | They light again from that end, about 4 s after the person began to move, or after the dark if they never stopped. The sensor cannot say so by firing: it holds its signal for as long as it sees movement. So the signal has to last 1.5 s longer than it does after a single movement (the sensor's hold time, which the controller measures). |
 | A sensor pin is high for less than 0.1 s | Ignored: a blip on the wire, not a person. A motion sensor holds its signal for seconds. While the stairs are dark and still the strip makes no interference, so 0.02 s is enough there: the first step lights as soon as the sensor reports somebody. |
 
 ### Night
@@ -392,7 +394,7 @@ missing from the table shows in English.
 | Wait after the far sensor | 5000 ms | |
 | Go dark if nobody arrives within | 10 s | Counted from the last movement either sensor saw, so the sensor's own hold time (2 to 5 s) comes on top. Raise it if somebody in the house needs more than about 12 s for the stairs. |
 | Fastest possible walk | 2000 ms | A far sensor that fires sooner than this cannot be the same person. |
-| Ignore sensors after going dark | 3000 ms | After the stairs have gone dark, the sensors cannot light them again for this long; see [How it decides](#how-it-decides). 0: never ignored. |
+| Ignore sensors after going dark | 3000 ms | After the stairs have gone dark, the sensors cannot light them again for this long; see [How it decides](#how-it-decides). 0: never ignored, so somebody who moves again gets the light back at once. |
 | Swap the two sensors | off | |
 | Latitude, longitude | 49.84, 24.03 | |
 | Start after sunset | 0 min | When night starts. Negative: before sunset. |
@@ -427,7 +429,8 @@ sees a person at the other end, and the controller can no longer tell a directio
   a strip of tape over part of the lens narrows the view.
 - Turn the **hold-time** knob on the sensor to its minimum, and the sensitivity knob down as far
   as still works. The page shows how long each sensor last reported movement ("for 3.6 s").
-  Most modules are blind for two or three seconds after that.
+  Most modules are blind for two or three seconds after that. A longer hold time also makes
+  somebody who moves again in the dark wait longer for the light.
 - The controller starts to light the first step within a tenth of a second of the sensor's
   signal, but the sensor itself can take up to a second to notice somebody. Let it see the
   approach to the stairs, a step before the first one, and not only the first step itself.
@@ -442,7 +445,8 @@ and what was decided, with times to a tenth of a second:
 | ...fired again: now expecting 2 arrivals | The entry sensor fired a second time during the walk. With one person, it saw the walker again further along. | Turn or narrow it; keep its hold time short. |
 | Nobody arrived at the other end: fading out | The far sensor never fired, or it was still resting after an earlier pulse. | Check its aim; watch its dot on the page while walking past. |
 | The steps start to go dark before you are off the stairs | The far sensor sees you early. | Narrow it, or raise *Wait after the far sensor*. |
-| The stairs light up again after you have left them | You were still moving in view of the far sensor when it woke up again. | Narrow it so that it sees the last step and not the landing. |
+| The stairs light up again after you have left them | You were still moving in view of the far sensor when it woke up again, or 4 s after the stairs had gone dark. | Narrow it so that it sees the last step and not the landing. |
+| ...still sees movement: lights on from there | Somebody went on moving in front of that sensor after the stairs had gone dark. | Nothing. With nobody there, it is interference that goes on for seconds: see the next two lines. |
 | Movement ignored: the stairs had just gone dark | A sensor fired within *Ignore sensors after going dark* of the stairs going dark. With nobody there, it is interference: the strip's current switching off disturbs the sensor's supply or its wire. | Power the sensors from a clean 5 V (or the controller's), with a capacitor at each sensor; run their wires apart from the strip's power wires; add a 10 kΩ pull-down at the controller. A supply that is too weak for the strip makes it worse. |
 | The stairs light up again and again with nobody there | Interference that lasts longer than *Ignore sensors after going dark*. The sensor's dot on the page goes on and off with the lights. | The same as above; meanwhile, raise *Ignore sensors after going dark*. |
 
@@ -502,9 +506,12 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 - **Somebody who takes longer than the timer** for the stairs without reaching the far sensor
   sees the steps fade out. Raise *Go dark if nobody arrives within*.
 - **Lingering in view of a sensor** after a walk starts a new one, which then runs into the timer.
-- **Somebody stepping on within 3 s of the stairs going dark** (*Ignore sensors after going
-  dark*) is not seen until their sensor fires again, which can take a few seconds more. Set it
-  to 0 if the sensors are wired cleanly.
+- **Somebody who begins to move within 3 s of the stairs going dark** (*Ignore sensors after
+  going dark*) is not believed at once. The light comes when they go on moving in view of the
+  sensor, about 4 s after they began, or when the sensor fires again. Somebody who walks off
+  sooner climbs in the dark. Set it to 0 if the sensors are wired cleanly.
+- **Somebody who never stops moving at the end of a walk** has the steps go dark all the same,
+  and gets the light back about 4 s later.
 
 ## Security
 

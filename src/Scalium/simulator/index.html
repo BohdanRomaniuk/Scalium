@@ -837,6 +837,7 @@ function eventText(type, end) {
   const fired = `Sensor at the ${where(end)} step fired`;
   switch (type) {
     case 'started': return fired + ': lights on from there';
+    case 'still_moving': return `Sensor at the ${where(end)} step still sees movement: lights on from there`;
     case 'ignored': return 'Movement ignored: the stairs were resting';
     case 'after_dark': return 'Movement ignored: the stairs had just gone dark';
     case 'joined': return fired + ' again: one more arrival expected';

@@ -99,6 +99,9 @@ void reportEvent(const EventRecord& event) {
     case WalkEventType::Started:
       line(event.atMs, "  -> lights on, starting at the %s step", end);
       break;
+    case WalkEventType::StillMoving:
+      line(event.atMs, "  -> movement goes on: lights on, starting at the %s step", end);
+      break;
     case WalkEventType::Ignored:
       line(event.atMs, "  -> ignored, the stairs are resting (%u in a row)", count);
       break;

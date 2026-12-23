@@ -11,6 +11,7 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
     // that is already high (it is still warming up, or someone is standing there) must
     // not light the stairs the moment the controller boots.
     started_ = true;
+    fromStart_ = rawHigh;
     high_ = rawHigh;
     stableSinceMs_ = nowMs;
     highSinceMs_ = nowMs;
@@ -30,6 +31,9 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
       // From when the pin really went high (believedAfterMs_ before it was believed) to
       // when it really went low (stableSinceMs_).
       lastPulseMs_ = stableSinceMs_ - highSinceMs_ + believedAfterMs_;
+      pulses_[nextPulse_] = lastPulseMs_;
+      nextPulse_ = uint8_t((nextPulse_ + 1) % kPulsesKept);
+      fromStart_ = false;
       stuck_ = false;
     }
     stableSinceMs_ = nowMs;
@@ -46,6 +50,14 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
     lastTriggerMs_ = nowMs;
     ++triggerCount_;
   }
+}
+
+uint32_t MotionSensor::holdMs() const {
+  uint32_t shortest = pulses_[0];
+  for (uint32_t pulse : pulses_) {
+    if (pulse < shortest) shortest = pulse;
+  }
+  return shortest > kShortestHoldMs ? shortest : kShortestHoldMs;
 }
 
 }  // namespace stairs

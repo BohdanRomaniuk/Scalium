@@ -34,6 +34,7 @@ struct WalkTiming {
 // the web page, so that a look at it explains why the lights did what they did.
 enum class WalkEventType : uint8_t {
   Started,       // a sensor fired and a walk began at that end
+  StillMoving,   // a sensor went on reporting movement on dark stairs: a walk began at that end
   Ignored,       // a sensor fired while the stairs do not react to movement (by day)
   Joined,        // the entry sensor fired again during a walk: one more arrival to wait for
   BothEnds,      // the far sensor fired too soon to be the same person: wait for quiet
@@ -61,6 +62,9 @@ struct WalkEvent {
 struct SensorReading {
   bool active = false;
   bool triggered = false;
+  // Somebody goes on moving in front of it on dark stairs, see Engine::stillMoving(). Such a
+  // sensor does not fire again, and still has to light the stairs.
+  bool stillMoving = false;
 };
 
 // Decides which steps should be lit, from what the two motion sensors report.
@@ -128,7 +132,7 @@ class WalkController {
   };
 
   void note(WalkEventType type, End end);
-  void onTrigger(End end, uint32_t nowMs, bool armed);
+  void onTrigger(End end, SensorReading sensor, uint32_t nowMs, bool armed);
   void startWalk(End end, uint32_t nowMs);
   void startSweepOff(uint32_t nowMs);
   void fadeOutAll();

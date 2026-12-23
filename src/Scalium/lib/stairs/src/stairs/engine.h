@@ -23,11 +23,10 @@ enum class ArmReason : uint8_t {
   Christmas,        // Christmas hours: every step lit with the Christmas looks
 };
 
-// A sensor that reports movement on dark stairs for this much longer than it does after a
-// single movement (MotionSensor::holdMs()) has somebody moving in front of it, see
-// Engine::stillMoving(). Much shorter, and interference from the strip going dark that lasts
-// a moment would pass for a person; much longer, and somebody who walks off would be missed.
-constexpr uint32_t kStillMovingMs = 1500;
+// Somebody is moving in front of a sensor that still reports movement this much longer than
+// its hold time (MotionSensor::holdMs()) after it is believed again, see Engine::stillMoving().
+// It makes up for hold times that differ a little from one pulse to the next.
+constexpr uint32_t kStillMovingMs = 1000;
 
 // The fixed facts about one staircase: its shape, its power supply, how it fades.
 struct EngineConfig {

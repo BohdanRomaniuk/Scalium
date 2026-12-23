@@ -159,13 +159,22 @@ bool Engine::underStep(uint8_t step) const {
 // A sensor fires once and then holds its output high for as long as it sees movement. If that
 // once did not count (just after the stairs went dark, or by day) or was for the last walk,
 // it cannot fire again while somebody keeps moving there: they would stay in the dark,
-// however long they wave. That the output is high proves nothing by itself, since it stays so
-// for the sensor's hold time after a single movement too, or after interference as the strip
-// goes dark. It has to last longer than that, all of it on dark stairs.
+// however long they wave.
+//
+// That the output is high proves only that something set the sensor off within its hold time.
+// So it has to stay high for a hold time after the sensors are believed again: whatever set it
+// off last came after that, too late for interference from the strip going dark. How long the
+// signal is altogether proves nothing, because interference can set a sensor off several times
+// in a row, which makes one pulse, seconds longer than a single movement does.
 bool Engine::stillMoving(const MotionSensor& sensor, uint32_t nowMs) const {
   if (!renderer_.dark()) return false;
   uint32_t forMs = sensor.activeForMs(nowMs);
-  if (wentDark_ && nowMs - darkSinceMs_ < forMs) forMs = nowMs - darkSinceMs_;
+  if (wentDark_) {
+    const uint32_t lockMs = uint32_t(settings_.get(Setting::DarkLockMs));
+    const uint32_t darkMs = nowMs - darkSinceMs_;
+    const uint32_t believedMs = darkMs > lockMs ? darkMs - lockMs : 0;
+    if (believedMs < forMs) forMs = believedMs;
+  }
   return forMs >= sensor.holdMs() + kStillMovingMs;
 }
 

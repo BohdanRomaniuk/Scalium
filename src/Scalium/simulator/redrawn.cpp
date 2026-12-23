@@ -4,8 +4,8 @@
 #include "shows.h"
 #include "shows_kit.h"
 
-// The controller's looks once more, each keeping its idea and its colours, but drawn over the
-// whole staircase: a picture with a left and a right, a foot and a top.
+// The looks the controller had in 1.7.0 once more, each keeping its idea and its colours, but
+// drawn over the whole staircase: a picture with a left and a right, a foot and a top.
 
 namespace shows {
 

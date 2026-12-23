@@ -30,7 +30,6 @@ constexpr float kTau = 6.28318530718f;
 constexpr uint32_t kClockS = uint32_t(stairs::kEffectClockWrapS);
 
 constexpr Color kFlagBlue{0, 48, 255};
-constexpr Color kFlagYellow{255, 150, 0};
 
 // Where an LED is. x runs from -1 to 1 across the step and y from 0 to 1 up the stairs; X and
 // Y are metres from the middle of the staircase seen from the front, so circles come out round.

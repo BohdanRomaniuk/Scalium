@@ -296,7 +296,7 @@ first run downloads the compiler, Zig, pinned in `simulator/requirements.txt`.
 
 | | |
 |---|---|
-| **All looks** | On the picture, and the default: every look side by side, each on small stairs. **Proposed** has the looks the controller does not have yet: Ukraine, gradients over all the stairs, light shows and living pictures for any occasion, then those for every evening and for Christmas, and other ways the steps could come on. **New versions** shows each of the controller's looks beside one redrawn for a staircase. ♥ puts one into **My picks**, a list to copy. |
+| **All looks** | On the picture, and the default: every look side by side, each on small stairs. **Proposed** has the looks the controller does not have yet: Ukraine, gradients over all the stairs, light shows and living pictures for any occasion, then those for every evening and for Christmas, and other ways the steps could come on. **New versions** shows the 20 looks of version 1.7.0, each beside one redrawn for a staircase. ♥ puts one into **My picks**, a list to copy. |
 | **2D / 3D** | On the picture. 2D shows the stairs from the front with every LED, not to scale. 3D is a staircase in a room, to look around: drag to turn, scroll or pinch to come closer. |
 | **Show** | What the controller shows, one look on its own, or your picks in turn; with every step lit or on a walk. |
 | **Clock** | Date and time, in the controller's time zone (`config.h`), and how fast the clock runs. |

@@ -23,6 +23,12 @@ enum class ArmReason : uint8_t {
   Christmas,        // Christmas hours: every step lit with the Christmas looks
 };
 
+// A sensor that reports movement on dark stairs for this much longer than it does after a
+// single movement (MotionSensor::holdMs()) has somebody moving in front of it, see
+// Engine::stillMoving(). Much shorter, and interference from the strip going dark that lasts
+// a moment would pass for a person; much longer, and somebody who walks off would be missed.
+constexpr uint32_t kStillMovingMs = 1500;
+
 // The fixed facts about one staircase: its shape, its power supply, how it fades.
 struct EngineConfig {
   Layout layout;
@@ -143,6 +149,7 @@ class Engine {
   void decideArming(const EngineInput& input);
   void updateUnderStairs(uint32_t nowMs, bool mayStart, bool afterDark, bool testing);
   bool underStep(uint8_t step) const;
+  bool stillMoving(const MotionSensor& sensor, uint32_t nowMs) const;
   void beginChristmas(uint32_t nowMs);
   void endChristmas(uint32_t nowMs);
   void advanceChristmas(uint32_t nowMs);

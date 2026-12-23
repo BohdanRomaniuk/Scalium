@@ -46,7 +46,8 @@ the stairs. The light runs ahead of you in the direction you walk and goes dark 
   follower: whenever the sensors do not add up to one person walking one way, the stairs stay
   lit and switch off by a timer.
 - **Not fooled by a noisy wire.** Short blips on a sensor wire are ignored, and right after
-  going dark the stairs do not light up again by themselves.
+  going dark the stairs do not light up again by themselves. Somebody who goes on moving in
+  front of a sensor gets the light back all the same.
 - **Only at night.** Sunrise and sunset are worked out on the controller for where you live,
   to the very minutes WLED shows.
 - **Calm, warm looks.** Eight looks in warm white, gold and amber: one you choose, or another

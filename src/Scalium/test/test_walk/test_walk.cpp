@@ -32,6 +32,8 @@ class Stairs {
 
   WalkTiming timing;
   bool armed = true;
+  // What the engine finds out: somebody goes on moving in front of the sensor at that end.
+  bool stillMoving[2] = {false, false};
 
   void applyTiming() { walk_.configure(timing); }
 
@@ -68,9 +70,9 @@ class Stairs {
   // Everything the controller decided so far, as one line: what happened, at which end
   // and, if anybody is still expected to arrive, how many ("+1").
   std::string story() const {
-    static const char* names[] = {"start", "ignored", "joined", "both", "arrived", "again", "back",
-                                  "noted", "dark", "timeout", "under", "underdark", "xmas", "xmasover",
-                                  "afterdark"};
+    static const char* names[] = {"start", "still", "ignored", "joined", "both", "arrived", "again",
+                                  "back", "noted", "dark", "timeout", "under", "underdark", "xmas",
+                                  "xmasover", "afterdark"};
     std::string text;
     for (const WalkEvent& event : events_) {
       if (!text.empty()) text += ' ';
@@ -104,8 +106,8 @@ class Stairs {
     sensors_[0].update(raw[0], nowMs_);
     sensors_[1].update(raw[1], nowMs_);
     walk_.update(nowMs_,
-                 {sensors_[0].active(), sensors_[0].triggered()},
-                 {sensors_[1].active(), sensors_[1].triggered()}, armed);
+                 {sensors_[0].active(), sensors_[0].triggered(), stillMoving[0]},
+                 {sensors_[1].active(), sensors_[1].triggered(), stillMoving[1]}, armed);
     for (uint8_t i = 0; i < walk_.newEventCount(); ++i) events_.push_back(walk_.newEvent(i));
     nowMs_ += kTickMs;
   }
@@ -188,6 +190,40 @@ void test_sensor_high_at_power_up_is_not_a_trigger() {
     triggers += sensor.triggered() ? 1 : 0;
   }
   TEST_ASSERT_EQUAL(0, triggers);
+  TEST_ASSERT_TRUE(sensor.active());
+  TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(5000));  // nor does it count as movement that goes on
+}
+
+// How long a sensor has been reporting movement, and how long it does for a single movement:
+// the shortest of its latest pulses, because whoever stays in view makes longer ones.
+void test_sensor_finds_out_its_hold_time() {
+  MotionSensor sensor;
+  uint32_t now = 0;
+  auto run = [&](bool level, uint32_t forMs) {
+    for (uint32_t end = now + forMs; now < end; now += 5) sensor.update(level, now);
+  };
+
+  run(false, 500);
+  TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(now));
+  TEST_ASSERT_EQUAL_UINT32(kShortestHoldMs, sensor.holdMs());  // nothing to go by yet
+  run(true, 4000);
+  TEST_ASSERT_UINT32_WITHIN(10, 4000, sensor.activeForMs(now));
+  run(false, 1000);
+  TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(now));
+
+  // The knob is turned up: known after eight pulses, however long most of them are.
+  for (uint32_t pulseMs : {9000, 8000, 12000, 5000, 7000, 9000, 6000, 20000}) {
+    run(true, pulseMs);
+    run(false, 1000);
+  }
+  TEST_ASSERT_UINT32_WITHIN(10, 5000, sensor.holdMs());
+  // Turned down again: known at once, but never taken to be less than any module's.
+  run(true, 3000);
+  run(false, 1000);
+  TEST_ASSERT_UINT32_WITHIN(10, 3000, sensor.holdMs());
+  run(true, 500);
+  run(false, 1000);
+  TEST_ASSERT_EQUAL_UINT32(kShortestHoldMs, sensor.holdMs());
 }
 
 // While the stairs are dark and still the filter is short; otherwise the same blip is
@@ -229,6 +265,7 @@ void test_sensor_stuck_high_goes_quiet_and_recovers() {
   run(true, 2000);
   TEST_ASSERT_TRUE(sensor.stuck());
   TEST_ASSERT_FALSE(sensor.active());
+  TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(now));
 
   run(false, 500);
   TEST_ASSERT_FALSE(sensor.stuck());
@@ -340,6 +377,28 @@ void test_nobody_arrives_at_the_far_end() {
   TEST_ASSERT_INT_WITHIN(60, 4000 + 150 + kIdleTimeoutMs, off);
   TEST_ASSERT_TRUE(s.walk().timedOut());
   TEST_ASSERT_EQUAL(int(Phase::Idle), int(s.walk().phase()));
+}
+
+// Somebody who goes on moving in front of a sensor on dark stairs gets light from there, as if
+// it had fired. While the stairs rest, and once a walk is on, that changes nothing.
+void test_movement_that_goes_on_begins_a_walk() {
+  Stairs s;
+  s.armed = false;
+  s.stillMoving[1] = true;
+  s.runUntil(1000);
+  TEST_ASSERT_EQUAL_STRING("", s.story().c_str());
+  s.armed = true;
+  s.runUntil(1000 + kTickMs);
+  TEST_ASSERT_EQUAL_STRING(".............#", s.picture());
+  s.runUntil(5000);
+  TEST_ASSERT_EQUAL_STRING("still@last+1", s.story().c_str());
+
+  // At both ends at the same moment: light from both, and until all is quiet.
+  Stairs both;
+  both.stillMoving[0] = both.stillMoving[1] = true;
+  both.runUntil(2 * kTickMs);
+  TEST_ASSERT_EQUAL_STRING("#............#", both.picture());
+  TEST_ASSERT_EQUAL_STRING("still@first+1 both@last+1", both.story().c_str());
 }
 
 // A second person steps on six seconds after the first. The lights must stay until the
@@ -667,6 +726,7 @@ int main() {
   RUN_TEST(test_sensor_reports_one_trigger_per_pulse);
   RUN_TEST(test_sensor_ignores_spikes_and_dropouts);
   RUN_TEST(test_sensor_high_at_power_up_is_not_a_trigger);
+  RUN_TEST(test_sensor_finds_out_its_hold_time);
   RUN_TEST(test_sensor_believes_sooner_when_quiet);
   RUN_TEST(test_sensor_stuck_high_goes_quiet_and_recovers);
   RUN_TEST(test_sensor_simulated_trigger);
@@ -674,6 +734,7 @@ int main() {
   RUN_TEST(test_walk_from_last_to_first);
   RUN_TEST(test_exit_delay_setting_is_respected);
   RUN_TEST(test_nobody_arrives_at_the_far_end);
+  RUN_TEST(test_movement_that_goes_on_begins_a_walk);
   RUN_TEST(test_follower_keeps_the_lights_on);
   RUN_TEST(test_walker_turns_back);
   RUN_TEST(test_two_people_walking_towards_each_other);

@@ -98,9 +98,11 @@ void Engine::update(const EngineInput& input) {
   // and the stairs would light up again and again on their own.
   const bool afterDark = armed_ && justWentDark(nowMs);
   const bool mayStart = armed_ && !afterDark;
-  const MotionSensor& first = sensors_[uint8_t(SensorId::First)];
-  const MotionSensor& last = sensors_[uint8_t(SensorId::Last)];
-  walk_.update(nowMs, {first.active(), first.triggered()}, {last.active(), last.triggered()}, mayStart || testing);
+  const auto reading = [&](SensorId id) {
+    const MotionSensor& sensor = sensors_[uint8_t(id)];
+    return SensorReading{sensor.active(), sensor.triggered(), mayStart && stillMoving(sensor, nowMs)};
+  };
+  walk_.update(nowMs, reading(SensorId::First), reading(SensorId::Last), mayStart || testing);
   for (uint8_t i = 0; i < walk_.newEventCount(); ++i) record(walk_.newEvent(i), afterDark);
   updateUnderStairs(nowMs, mayStart, afterDark, input.testUnder);
 
@@ -128,7 +130,7 @@ void Engine::updateUnderStairs(uint32_t nowMs, bool mayStart, bool afterDark, bo
     return;
   }
   const MotionSensor& sensor = sensors_[uint8_t(SensorId::Under)];
-  if (sensor.triggered()) {
+  if (sensor.triggered() || (mayStart && stillMoving(sensor, nowMs))) {
     if (mayStart || testing) {
       if (!underActive_) record({WalkEventType::UnderLit, config_.top, 0}, false);
       underActive_ = true;
@@ -150,6 +152,21 @@ bool Engine::underStep(uint8_t step) const {
   int32_t count = settings_.get(Setting::UnderSteps);
   if (count > steps) count = steps;
   return config_.top == End::Last ? int32_t(step) >= steps - count : int32_t(step) < count;
+}
+
+// True if somebody goes on moving in front of a sensor on dark stairs.
+//
+// A sensor fires once and then holds its output high for as long as it sees movement. If that
+// once did not count (just after the stairs went dark, or by day) or was for the last walk,
+// it cannot fire again while somebody keeps moving there: they would stay in the dark,
+// however long they wave. That the output is high proves nothing by itself, since it stays so
+// for the sensor's hold time after a single movement too, or after interference as the strip
+// goes dark. It has to last longer than that, all of it on dark stairs.
+bool Engine::stillMoving(const MotionSensor& sensor, uint32_t nowMs) const {
+  if (!renderer_.dark()) return false;
+  uint32_t forMs = sensor.activeForMs(nowMs);
+  if (wentDark_ && nowMs - darkSinceMs_ < forMs) forMs = nowMs - darkSinceMs_;
+  return forMs >= sensor.holdMs() + kStillMovingMs;
 }
 
 // True for a short while (the darkLockMs setting) after the picture went completely dark.

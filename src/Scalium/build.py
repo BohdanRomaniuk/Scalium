@@ -157,15 +157,14 @@ def build_simulator(env):
 
     engine = compile_wasm("scalium", SIMULATOR / "sim.cpp")
     shows = compile_wasm("shows", SIMULATOR / "shows_sim.cpp", *looks)
-    # The page needs the proposed looks and the stage, whose sources are not in the repository
-    # yet. Until they are, it gets the engine that was built with them (simulator/README.md).
-    built_before = SIMULATOR / "engine.wasm"
-    if built_before.exists():
-        print("\nUsing simulator/engine.wasm, built before, in place of the engine just compiled")
-        engine = built_before
+    # The page's stage and the looks proposed first are in an engine built before, because their
+    # sources are not in the repository yet (simulator/README.md). Without that file the page
+    # looks for them in the engine just compiled.
+    stage = SIMULATOR / "engine.wasm"
 
     page = (SIMULATOR / "index.html").read_text(encoding="utf-8")
     for placeholder, value in (("/*FIRMWARE*/", base64.b64encode(engine.read_bytes()).decode("ascii")),
+                               ("/*STAGE*/", base64.b64encode(stage.read_bytes()).decode("ascii") if stage.exists() else ""),
                                ("/*SHOWS*/", base64.b64encode(shows.read_bytes()).decode("ascii")),
                                ("/*VERSION*/", version())):
         if page.count(placeholder) != 1:

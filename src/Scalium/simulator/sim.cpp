@@ -163,6 +163,7 @@ SIM_EXPORT const char* sim_event_name(int type) {
     case stairs::WalkEventType::UnderDark:      return "under_dark";
     case stairs::WalkEventType::ChristmasBegan: return "christmas_began";
     case stairs::WalkEventType::ChristmasEnded: return "christmas_ended";
+    case stairs::WalkEventType::AfterDark:      return "after_dark";
     default: break;
   }
   return "";

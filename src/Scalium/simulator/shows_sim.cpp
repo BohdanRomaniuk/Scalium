@@ -1,6 +1,7 @@
-// The looks of shows.cpp and redrawn.cpp for the simulator's page, compiled to a WebAssembly module of its own
-// beside the engine's. The page hands over how far each LED has come on (all the way, or as the
-// engine lights the steps on a walk); brightness and the power limit work as in the engine.
+// Looks one at a time for the simulator's page, compiled to a WebAssembly module of its own beside
+// the engine's: first the controller's, numbered as there (EffectId), then those of shows.cpp and
+// redrawn.cpp. The page hands over how far each LED has come on (all the way, or as the engine
+// lights the steps on a walk); brightness and the power limit work as in the engine.
 
 #include <cmath>
 #include <cstdint>
@@ -25,25 +26,30 @@ uint8_t toByte(float value, uint32_t led) {
   return rounded >= 255.0f ? 255 : uint8_t(rounded);
 }
 
+// The look from shows.cpp or redrawn.cpp with this number, null for one of the controller's.
+const shows::Show* proposed(int id) {
+  return id < stairs::kEffectCount ? nullptr : &shows::showAt(id - stairs::kEffectCount);
+}
+
 }  // namespace
 
-SIM_EXPORT int show_count() { return shows::showCount(); }
-SIM_EXPORT const char* show_name(int id) { return shows::showAt(id).name; }
-SIM_EXPORT const char* show_note(int id) { return shows::showAt(id).note; }
-SIM_EXPORT int show_group(int id) { return int(shows::showAt(id).group); }
+SIM_EXPORT int show_count() { return stairs::kEffectCount + shows::showCount(); }
+SIM_EXPORT const char* show_name(int id) { return proposed(id) ? proposed(id)->name : stairs::effectName(stairs::EffectId(id)); }
+SIM_EXPORT const char* show_note(int id) { return proposed(id) ? proposed(id)->note : ""; }
+SIM_EXPORT int show_group(int id) { return proposed(id) ? int(proposed(id)->group) : -1; }
 // The look of the controller that this one could replace, -1 for a new idea.
 SIM_EXPORT int show_redraws(int id) {
-  const stairs::EffectId look = shows::showAt(id).redraws;
-  return look == stairs::EffectId::Count ? -1 : int(look);
+  return proposed(id) && proposed(id)->redraws != stairs::EffectId::Count ? int(proposed(id)->redraws) : -1;
 }
 SIM_EXPORT float* show_gains() { return gains; }  // 0..1 for each LED, filled in by the page
 SIM_EXPORT uint8_t* show_picture() { return picture; }
 
 // Draws one look into show_picture() and returns the current it draws, in mA. `direction` is the
-// walker's, +1 up or -1 down; `warmth` the setting, for Warm white.
+// walker's, +1 up or -1 down; `walk` counts the walks, no two of which look the same; `warmth` is
+// the setting, for Warm white.
 SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, int brightnessPercent, int supplyMa,
-                            int direction, int warmth) {
-  if (id < 0 || id >= shows::showCount() || steps < 1 || steps > stairs::kMaxSteps || ledsPerStep < 1 ||
+                            int direction, int walk, int warmth) {
+  if (id < 0 || id >= show_count() || steps < 1 || steps > stairs::kMaxSteps || ledsPerStep < 1 ||
       steps * ledsPerStep > stairs::kMaxLeds) {
     return 0.0;
   }
@@ -53,16 +59,19 @@ SIM_EXPORT double show_draw(int id, double seconds, int steps, int ledsPerStep, 
   frame.steps = uint8_t(steps);
   frame.direction = direction < 0 ? -1 : 1;
   frame.warmth = float(warmth) / 100.0f;
+  frame.seed = 12345u + uint32_t(walk);
   stairs::PowerModel power;
   power.supplyMa = float(supplyMa);
   power.controllerMa = config::kControllerMa;
   power.ledIdleMa = config::kLedIdleMa;
   power.ledFullMa = config::kLedFullMa;
 
+  const shows::Show* show = proposed(id);
   float units = 0.0f;
   for (int i = 0; i < leds; ++i) {
+    const uint8_t step = uint8_t(i / ledsPerStep);
     const float across = ledsPerStep > 1 ? 2.0f * float(i % ledsPerStep) / float(ledsPerStep - 1) - 1.0f : 0.0f;
-    colors[i] = shows::showAt(id).color(frame, uint8_t(i / ledsPerStep), across);
+    colors[i] = show ? show->color(frame, step, across) : stairs::effectColor(stairs::EffectId(id), frame, step, across);
     units += colors[i].r + colors[i].g + colors[i].b;
   }
   // As sustainableShare(): the brightness the supply can keep up with every step lit.

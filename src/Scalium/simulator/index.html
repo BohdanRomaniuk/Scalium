@@ -230,6 +230,7 @@ body:not([data-screen="looks"]) .onlyLooks, body[data-screen="looks"] .notLooks 
 </main>
 
 <script id="firmware" type="application/octet-stream">/*FIRMWARE*/</script>
+<script id="stageEngine" type="application/octet-stream">/*STAGE*/</script>
 <script id="shows" type="application/octet-stream">/*SHOWS*/</script>
 <script type="module">
 'use strict';
@@ -245,17 +246,20 @@ function fail(message) {
 
 // ---------------------------------------------------------------- the firmware
 
-const wasmText = $('firmware').textContent.trim();
-if (wasmText.startsWith('/*')) fail('This is the page template. Open the page `python build.py --simulator` makes.');
-const wasmBytes = Uint8Array.from(atob(wasmText), (c) => c.charCodeAt(0));
-// The engine prints nothing; these three are only there because the C library links them.
+if ($('firmware').textContent.startsWith('/*')) fail('This is the page template. Open the page `python build.py --simulator` makes.');
+// The modules print nothing; these three are only there because the C library links them.
 const wasi = { fd_close: () => 0, fd_seek: () => 0, fd_write: () => 0 };
-const fw = (await WebAssembly.instantiate(wasmBytes, { wasi_snapshot_preview1: wasi })).instance.exports;
-fw._initialize();
-// The looks of shows.cpp, a module of their own.
-const shows = (await WebAssembly.instantiate(Uint8Array.from(atob($('shows').textContent.trim()), (c) => c.charCodeAt(0)),
-  { wasi_snapshot_preview1: wasi })).instance.exports;
-shows._initialize();
+async function load(id) {
+  const bytes = Uint8Array.from(atob($(id).textContent.trim()), (c) => c.charCodeAt(0));
+  const { exports } = (await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi })).instance;
+  exports._initialize();
+  return exports;
+}
+const fw = await load('firmware');  // the controller: lib/stairs, driven by sim.cpp
+const shows = await load('shows');  // looks one at a time: the controller's, those of shows.cpp and of redrawn.cpp
+// The stage: other ways the steps could come on, somebody who walks up and down for them, and the
+// looks proposed first. An engine built before (engine.wasm), or the controller's once that has them.
+const stage = $('stageEngine').textContent.trim() ? await load('stageEngine') : fw;
 const cString = (pointer, from = fw) => {
   const memory = new Uint8Array(from.memory.buffer);
   let end = pointer;
@@ -271,7 +275,13 @@ for (let i = 0; i < fw.sim_setting_count(); i++) {
   };
 }
 const getSetting = (key) => fw.sim_get(SETTINGS[key].index);
-// The controller's looks, numbered as there, then the ones only proposed (proposals.h).
+// The stage's engine has settings of its own, which follow the controller's. They are sent twice:
+// halfway from one staircase to another there can be too many LEDs, and the engine mends that.
+const STAGE_KEYS = Array.from({ length: stage.sim_setting_count() }, (_, i) => cString(stage.sim_setting_key(i), stage));
+function tellStage() {
+  if (stage === fw) return;
+  for (let time = 0; time < 2; time++) STAGE_KEYS.forEach((key, i) => { if (SETTINGS[key]) stage.sim_set(i, getSetting(key)); });
+}
 const NOTES = {
   'Warm white': 'Plain and steady; Warmth moves it from light to amber.',
   'Candlelight': 'Every step is its own candle, wandering gently in brightness.',
@@ -294,26 +304,37 @@ const NOTES = {
   'Aurora': 'Green, blue and violet clouds.',
   'Frost': 'Deep blue, sky blue and white clouds.',
 };
-const LOOKS = Array.from({ length: fw.sim_look_count() }, (_, id) => {
-  const name = cString(fw.sim_look_name(id));
-  return { id, name, note: cString(fw.sim_look_note(id)) || NOTES[name] || '', christmas: fw.sim_look_christmas(id) === 1,
-    proposed: id >= fw.sim_effect_count() };
-});
-// Then the looks of shows.cpp, for any occasion and by group, and of redrawn.cpp, each a new version
-// of one the controller has (`redraws`). `colourful` looks have the brightness of the Christmas ones.
-const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows', 'Living pictures'];
-const FIRST_SHOW = LOOKS.length;
-for (let i = 0; i < shows.show_count(); i++) {
-  LOOKS.push({ id: FIRST_SHOW + i, name: cString(shows.show_name(i), shows), note: cString(shows.show_note(i), shows),
-    christmas: false, proposed: true, group: SHOW_GROUPS[shows.show_group(i)] });
-  const redraws = shows.show_redraws(i), look = LOOKS.at(-1);
-  if (redraws >= 0) Object.assign(look, { redraws, christmas: LOOKS[redraws].christmas });
+// The controller's looks come first, numbered as there; the rest are only proposed. `from` is the
+// module that draws a look and `at` its number there. `colourful` looks have the brightness of the
+// Christmas ones.
+const LOOKS = [], KNOWN_LOOKS = fw.sim_effect_count(), WARM_LOOKS = fw.sim_warm_look_count();
+const lookNamed = (name) => LOOKS.find((look) => look.name === name);
+function addLook(from, at, name, note, more) {
+  const same = lookNamed(name);
+  if (same) same.note ||= note;  // proposed here, and the controller has it by now
+  else LOOKS.push({ id: LOOKS.length, from, at, name, note, ...more });
 }
-for (const look of LOOKS) look.colourful = look.christmas || Boolean(look.group);
+for (let i = 0; i < KNOWN_LOOKS; i++) {
+  const name = cString(shows.show_name(i), shows);
+  addLook(shows, i, name, NOTES[name] ?? '', { christmas: i >= WARM_LOOKS });
+}
+for (let i = stage.sim_effect_count(); i < stage.sim_look_count(); i++) {
+  addLook(stage, i, cString(stage.sim_look_name(i), stage), cString(stage.sim_look_note(i), stage),
+    { christmas: stage.sim_look_christmas(i) === 1, proposed: true });
+}
+// Those of shows.cpp are for any occasion and come in groups; each of redrawn.cpp is a new version
+// of one the controller has (`redraws`).
+const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows', 'Living pictures'];
+for (let i = KNOWN_LOOKS; i < shows.show_count(); i++) {
+  const redraws = shows.show_redraws(i);
+  addLook(shows, i, cString(shows.show_name(i), shows), cString(shows.show_note(i), shows),
+    { proposed: true, ...(redraws < 0 ? { group: SHOW_GROUPS[shows.show_group(i)] } : { redraws, christmas: LOOKS[redraws].christmas }) });
+}
+for (const look of LOOKS) look.colourful = Boolean(look.christmas || look.group);
 // How the steps come on; the first way is the controller's.
-const ENTRANCES = Array.from({ length: fw.sim_entrance_count() }, (_, id) => (
-  { id, name: cString(fw.sim_entrance_name(id)), note: cString(fw.sim_entrance_note(id)), look: fw.sim_entrance_look(id) }));
-const WARM_LOOKS = fw.sim_warm_look_count();
+const ENTRANCES = Array.from({ length: stage.sim_entrance_count() }, (_, id) => (
+  { id, name: cString(stage.sim_entrance_name(id), stage), note: cString(stage.sim_entrance_note(id), stage),
+    look: lookNamed(cString(stage.sim_look_name(stage.sim_entrance_look(id)), stage))?.id ?? 0 }));
 
 // ---------------------------------------------------------------- saved between visits
 
@@ -340,6 +361,7 @@ hot?.snapshot?.(() => ({ saved }));
 function setSetting(key, value) {
   if (!SETTINGS[key]) return;
   fw.sim_set(SETTINGS[key].index, value);
+  tellStage();
   saved.settings[key] = getSetting(key);
   save();
 }
@@ -445,6 +467,10 @@ function startController() {
   const minute = saved.view.minute ?? 1080;
   const date = saved.view.date ?? today();
   fw.sim_start();
+  if (stage !== fw) {
+    tellStage();
+    stage.sim_start();
+  }
   pending.length = 0;
   highCount.fill(0);
   for (let i = 0; i < 3; i++) fw.sim_pin(i, 0);
@@ -1061,7 +1087,7 @@ function draw2d() {
   pen.font = '11px system-ui, sans-serif';
   pen.textAlign = 'right';
   pen.textBaseline = 'middle';
-  const person = show !== 'controller' && walking ? fw.sim_stage_person() : -1;
+  const person = show !== 'controller' && walking ? stage.sim_stage_person() : -1;
   for (let s = 0; s < steps; s++) {
     const y = floor - band * (s + 0.45);
     pen.fillStyle = '#6d747c';
@@ -1749,62 +1775,57 @@ function onStage() {
   if (fitting.length) list = fitting;
   if (!list.length) return { look: chosenLook().id, next: chosenLook().id, blend: 1 };
   if (walking) {
-    const { id } = list[fw.sim_stage_walks() % list.length];
+    const { id } = list[stage.sim_stage_walks() % list.length];
     return { look: id, next: id, blend: 1 };
   }
-  const every = getSetting('xmasEveryS') * 1000, turn = Math.floor(fw.sim_stage_now() / every), at = (n) => list[(n + list.length) % list.length].id;
-  return { look: at(turn - 1), next: at(turn), blend: Math.min(1, (fw.sim_stage_now() % every) / BLEND_MS) };
+  const every = getSetting('xmasEveryS') * 1000, turn = Math.floor(stage.sim_stage_now() / every), at = (n) => list[(n + list.length) % list.length].id;
+  return { look: at(turn - 1), next: at(turn), blend: Math.min(1, (stage.sim_stage_now() % every) / BLEND_MS) };
 }
 
 const ledsAt = (pointer, from = fw) => new Uint8Array(from.memory.buffer, pointer, fw.sim_leds() * 3);
 
-// How far each LED has come on now: the engine's plain warm white the way the steps come on,
+// How far each LED has come on now: the stage's plain warm white the way the steps come on,
 // compared with every step lit. Worked out once for each moment and way.
 const gains = { key: '', values: [] };
 function restartStage() {
-  fw.sim_stage_restart();
+  stage.sim_stage_restart();
   gains.key = '';  // the stage's clock stands still over a restart
   lastPerson = -1;
 }
 function stageGains(entrance, loop) {
-  const key = [fw.sim_stage_now(), entrance, loop, fw.sim_leds()].join();
+  const key = [stage.sim_stage_now(), entrance, loop, fw.sim_leds()].join();
   if (gains.key === key) return gains.values;
-  fw.sim_stage_draw(0, 0, 1, -1, 0);
-  const full = ledsAt(fw.sim_stage_picture()).slice();
-  fw.sim_stage_draw(0, 0, 1, entrance, loop);
-  const now = ledsAt(fw.sim_stage_picture());
+  stage.sim_stage_draw(0, 0, 1, -1, 0);
+  const full = ledsAt(stage.sim_stage_picture(), stage).slice();
+  stage.sim_stage_draw(0, 0, 1, entrance, loop);
+  const now = ledsAt(stage.sim_stage_picture(), stage);
   gains.key = key;
   return gains.values = Float32Array.from({ length: fw.sim_leds() }, (_, i) => Math.min(1, now[i * 3] / Math.max(1, full[i * 3])));
 }
 
-// One look on the stage, from the engine or from shows.cpp. Returns the LEDs' colours and leaves
-// the current in stageMa.
+// One look on the stage. Returns the LEDs' colours and leaves the current in stageMa.
 let stageMa = 0, heading = 1, lastPerson = -1;
 function stageLook(id, entrance, loop) {
-  if (id < FIRST_SHOW) {
-    fw.sim_stage_draw(id, id, 1, entrance, loop);
-    stageMa = fw.sim_stage_current_ma();
-    return ledsAt(fw.sim_stage_picture());
+  const { from, at, colourful } = LOOKS[id];
+  if (from === stage) {
+    stage.sim_stage_draw(at, at, 1, entrance, loop);
+    stageMa = stage.sim_stage_current_ma();
+    return ledsAt(stage.sim_stage_picture(), stage);
   }
   const values = entrance < 0 ? null : stageGains(entrance, loop);
   const to = new Float32Array(shows.memory.buffer, shows.show_gains(), fw.sim_leds());
   if (values) to.set(values); else to.fill(1);
   // Which way the walker goes, seen when they set out: then every step is still dark.
-  const person = entrance < 0 ? -1 : fw.sim_stage_person();
+  const person = entrance < 0 ? -1 : stage.sim_stage_person();
   if (entrance < 0) heading = 1;
   else if (person >= 0 && lastPerson < 0) heading = person * 2 < fw.sim_steps() ? 1 : -1;
   lastPerson = person;
-  stageMa = shows.show_draw(id - FIRST_SHOW, fw.sim_stage_now() / 1000, fw.sim_steps(), Math.round(fw.sim_leds() / fw.sim_steps()),
-    getSetting(LOOKS[id].colourful ? 'xmasBright' : 'brightness'), getSetting('supplyMa'), heading, getSetting('warmth'));
+  stageMa = shows.show_draw(at, stage.sim_stage_now() / 1000, fw.sim_steps(), Math.round(fw.sim_leds() / fw.sim_steps()),
+    getSetting(colourful ? 'xmasBright' : 'brightness'), getSetting('supplyMa'), heading, entrance < 0 ? 0 : stage.sim_stage_walks(), getSetting('warmth'));
   return ledsAt(shows.show_picture(), shows);
 }
 function stagePicture(look, next, blend, entrance, loop) {
   if (look === next || blend >= 1) return stageLook(next, entrance, loop);
-  if (look < FIRST_SHOW && next < FIRST_SHOW) {
-    fw.sim_stage_draw(look, next, blend, entrance, loop);
-    stageMa = fw.sim_stage_current_ma();
-    return ledsAt(fw.sim_stage_picture());
-  }
   const before = stageLook(look, entrance, loop).slice(), beforeMa = stageMa, after = stageLook(next, entrance, loop);
   stageMa = beforeMa + (stageMa - beforeMa) * blend;
   return before.map((v, i) => Math.round(v + (after[i] - v) * blend));
@@ -1865,9 +1886,9 @@ function frame(now) {
     const ms = Math.floor(carry);
     carry -= ms;
     runFor(ms);
-    if (screen !== 'looks') fw.sim_stage_run(ms);
+    if (screen !== 'looks') stage.sim_stage_run(ms);
   }
-  if (screen === 'looks') fw.sim_stage_run(Math.round(elapsed));  // the clock's speed is not for the overview
+  if (screen === 'looks') stage.sim_stage_run(Math.round(elapsed));  // the clock's speed is not for the overview
   if (screen === 'looks') drawGallery(); else draw(elapsed);
   if (now - lastStatus > 200) {
     lastStatus = now;
@@ -1876,7 +1897,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.simulator = { fw, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, stageMa: () => stageMa, restartStage, get renderScale() { return renderScale; } };  // for the browser console
+window.simulator = { fw, stage, shows, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, stageMa: () => stageMa, restartStage, get renderScale() { return renderScale; } };  // for the browser console
 </script>
 </body>
 </html>

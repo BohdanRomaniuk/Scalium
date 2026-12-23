@@ -60,14 +60,6 @@ Color pysanka(const FrameInfo& f, uint8_t step, float across) {
   return mix(around, color, ramp(0.03f, -0.03f, std::fabs(p.X) - wide));
 }
 
-Color ukrainianFlag(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float seam = 0.5f + 0.035f * turn(p.x * 0.4f - f.t / 8.0f);
-  const float fold = turn(p.x * 0.55f + p.y * 0.6f - f.t / 8.0f);
-  const float small = turn(p.x * 1.1f - p.y * 0.4f - f.t * 3.0f / 16.0f);
-  return scale(mix(kFlagYellow, kFlagBlue, ramp(-0.05f, 0.05f, p.y - seam)), 0.76f + 0.18f * fold + 0.06f * small);
-}
-
 Color blueYellowTide(const FrameInfo& f, uint8_t step, float across) {
   static const Color colors[] = {{0, 30, 220}, {0, 48, 255}, {20, 120, 255}, {255, 190, 70},
                                  {255, 150, 0}, {255, 120, 0}, {255, 190, 70}, {20, 120, 255}};
@@ -85,24 +77,6 @@ Color wheatAndSky(const FrameInfo& f, uint8_t step, float across) {
   const float cloud = noise2(p.x * 1.3f - f.t / 16.0f, float(step) * 0.62f, 32);
   const Color air = mix(sky, {200, 200, 220}, 0.75f * ramp(0.52f, 0.85f, cloud) * ramp(0.5f, 0.65f, p.y));
   return mix(wheat, air, ramp(0.40f, 0.52f, p.y + 0.02f * turn(p.x * 0.5f - f.t / 8.0f)));
-}
-
-Color carpathians(const FrameInfo& f, uint8_t step, float across) {
-  static const Color dawn[] = {{255, 130, 20}, {255, 70, 50}, {190, 30, 130}, {50, 30, 210}, {10, 30, 170}};
-  const Place p = placeOf(f, step, across);
-  const float glow = 0.08f * turn(f.t / 64.0f);
-  Color color = blend(dawn, (p.y - 0.42f) / 0.58f + glow);
-  color = add(color, scale({200, 90, 10}, bell(std::hypot(p.X - 0.18f, p.Y - 0.12f - glow) / 0.2f)));
-  struct Ridge { float height, rough, at; Color color; };
-  static const Ridge ridges[] = {{0.56f, 0.10f, 0.1f, {70, 30, 190}}, {0.40f, 0.09f, 0.47f, {0, 80, 150}},
-                                 {0.24f, 0.08f, 0.8f, {0, 105, 45}}, {0.09f, 0.05f, 0.3f, {6, 70, 8}}};
-  for (const Ridge& r : ridges) {
-    const float top = r.height + r.rough * (0.65f * turn(p.x * 0.45f + r.at) + 0.35f * turn(p.x * 1.15f + r.at * 3.0f));
-    // Mist lies in the valley in front of every ridge and drifts.
-    const float mist = noise2(p.x * 1.4f + f.t / 16.0f, r.at * 40.0f + f.t / 16.0f, 33) * ramp(0.02f, 0.20f, top - p.y);
-    color = mix(color, mix(r.color, {150, 110, 150}, 0.55f * mist), ramp(-0.035f, 0.035f, top - p.y));
-  }
-  return color;
 }
 
 // An embroidered band. One character is a third of a hand wide and one step high; the pattern
@@ -166,129 +140,6 @@ Color blueGoldBraid(const FrameInfo& f, uint8_t step, float across) {
 
 // ---------------------------------------------------------------- gradients over all the stairs
 
-// One gradient over everything, whose direction goes round like the hand of a clock.
-Color turningGradient(const FrameInfo& f, uint8_t step, float across) {
-  static const Color colors[] = {{255, 0, 100}, {255, 110, 0}, {0, 200, 140}, {30, 60, 255}, {150, 0, 255}};
-  const Place p = placeOf(f, step, across);
-  const float along = p.x * 0.42f * turn(f.t / 64.0f) + (p.y - 0.5f) * 0.95f * turn(f.t / 64.0f + 0.25f);
-  return loop(colors, along * 0.75f + f.t / 128.0f);
-}
-
-Color watercolour(const FrameInfo& f, uint8_t step, float across) {
-  static const Color paints[] = {{0, 120, 255}, {255, 20, 90}, {255, 145, 0}, {0, 200, 120}, {140, 0, 255}, {255, 70, 20}};
-  const Place p = placeOf(f, step, across);
-  Color sum{0, 0, 0};
-  float weights = 1e-4f;
-  for (uint32_t n = 0; n < 6; ++n) {
-    const float own = random01(n + 300u);
-    const float x = 0.45f * turn(f.t / (n & 1u ? 64.0f : 128.0f) + own), y = p.half * 0.95f * turn(f.t / 128.0f + own * 7.0f + float(n) / 6.0f);
-    const float edge = 0.25f * (noise2(p.x * 2.0f + own * 40.0f, float(step) * 0.7f, 82) - 0.5f);
-    const float w = std::exp(-7.0f * (std::hypot(p.X - x, (p.Y - y) / p.tall) + edge));
-    sum = {sum.r + paints[n].r * w, sum.g + paints[n].g * w, sum.b + paints[n].b * w};
-    weights += w;
-  }
-  return scale(sum, 1.0f / weights);
-}
-
-// Heavy cloth in deep folds, its colour changing slowly.
-Color satin(const FrameInfo& f, uint8_t step, float across) {
-  static const Color cloth[] = {{210, 0, 60}, {150, 0, 200}, {0, 70, 230}, {0, 160, 120}, {220, 90, 0}};
-  const Place p = placeOf(f, step, across);
-  const float hang = p.X * 1.5f + 0.35f * turn(p.Y * 0.35f + f.t / 64.0f) + 0.15f * turn(p.Y * 0.8f - f.t / 64.0f);
-  const float fold = wave(hang);
-  const Color color = scale(loop(cloth, p.y * 0.15f + f.t / 128.0f), 0.42f + 0.58f * fold);
-  return mix(color, {255, 215, 200}, 0.5f * ramp(0.78f, 1.0f, fold));
-}
-
-Color hourglass(const FrameInfo& f, uint8_t step, float across) {
-  static const Color colors[] = {{255, 150, 20}, {255, 40, 60}, {170, 0, 200}, {20, 60, 255}, {0, 190, 200}, {190, 170, 20}};
-  const Place p = placeOf(f, step, across);
-  const float waist = 0.07f + 0.40f * smoothstep(std::fabs(p.y - 0.5f) * 2.0f);
-  const float grain = 0.88f + 0.12f * noise2(p.x * 6.0f, float(step) * 0.9f + f.t * 0.25f, 83);
-  const float bend = 0.35f * p.x * p.x * (p.y > 0.5f ? 1.0f : -1.0f) * std::fabs(p.y - 0.5f);
-  const Color sand = scale(loop(colors, p.y * 0.8f + bend + f.t / 32.0f), grain);
-  const Color outside = scale(loop(colors, p.y * 0.4f - f.t / 64.0f + 0.5f), 0.34f);
-  return mix(outside, sand, ramp(0.05f, -0.05f, std::fabs(p.X) - waist));
-}
-
-// Rings from four places run through each other on dark water.
-Color ripplePool(const FrameInfo& f, uint8_t step, float across) {
-  static const Color colors[] = {{0, 60, 200}, {0, 170, 200}, {60, 230, 170}, {120, 90, 255}, {60, 0, 200}};
-  const Place p = placeOf(f, step, across);
-  static const float drops[][2] = {{-0.35f, -0.75f}, {0.4f, -0.2f}, {-0.25f, 0.35f}, {0.3f, 0.85f}};
-  float sum = 0.0f;
-  for (const auto& drop : drops) sum += turn(std::hypot(p.X - drop[0], p.Y - drop[1] * p.half) * 1.7f - f.t / 16.0f + drop[0]);
-  return scale(loop(colors, sum * 0.10f + p.y * 0.4f + f.t / 128.0f), 0.55f + 0.45f * ramp(-2.2f, 2.2f, sum));
-}
-
-// The sun climbs over the stairs, sets, and the moon follows: a day in 128 s.
-Color dayAndNight(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  static const Color low[] = {{255, 90, 20}, {90, 170, 255}, {70, 160, 255}, {255, 80, 10}, {70, 10, 110}, {30, 10, 90}};
-  static const Color high[] = {{60, 40, 190}, {0, 80, 255}, {0, 70, 255}, {110, 20, 150}, {6, 6, 85}, {4, 10, 80}};
-  const float day = wrap01(f.t / 128.0f);
-  Color color = mix(loop(low, day), loop(high, day), smoothstep(p.y));
-  const float night = ramp(0.15f, 0.7f, -turn(day + 0.04f));
-  if (random01(uint32_t(step) * 977u + uint32_t(std::lround((across + 1.0f) * 300.0f))) > 0.93f) {
-    color = mix(color, {190, 190, 255}, night * (0.35f + 0.35f * wave(f.t / 8.0f + across * 3.7f)));
-  }
-  for (int moon = 0; moon < 2; ++moon) {
-    const float a = kTau * wrap01(day + (moon ? 0.5f : 0.0f));
-    const float r = std::hypot(p.X + 0.27f * std::cos(a), p.Y - (p.half + 0.35f) * (1.45f * std::sin(a) - 0.75f)) / p.tall;
-    const Color body = moon ? Color{190, 200, 255} : Color{255, 175, 40};
-    color = mix(color, body, 0.45f * bell(r / 0.42f));
-    color = mix(color, body, ramp(0.36f, 0.08f, r));
-  }
-  return color;
-}
-
-Color cottonCandy(const FrameInfo& f, uint8_t step, float across) {
-  static const Color colors[] = {{255, 50, 110}, {255, 110, 60}, {255, 60, 150}, {130, 60, 255}, {30, 130, 255}, {120, 80, 255}};
-  const Place p = placeOf(f, step, across);
-  const float puff = noise2(p.x * 0.9f + f.t / 16.0f, float(step) * 0.4f, 41) - 0.5f;
-  return loop(colors, p.y * 0.7f + p.x * 0.12f + 0.35f * puff - f.t / 32.0f);
-}
-
-Color peacock(const FrameInfo& f, uint8_t step, float across) {
-  static const Color colors[] = {{0, 130, 140}, {0, 190, 60}, {190, 150, 0}, {0, 150, 90}, {0, 60, 230}, {90, 0, 210}};
-  const Place p = placeOf(f, step, across);
-  const float eye = wave(p.y * 3.0f - std::fabs(p.x) * 0.6f - f.t / 16.0f);
-  return scale(loop(colors, p.y * 0.8f - std::fabs(p.x) * 0.22f - f.t / 32.0f), 0.62f + 0.38f * eye);
-}
-
-Color oceanDepth(const FrameInfo& f, uint8_t step, float across) {
-  static const Color water[] = {{4, 0, 80}, {0, 24, 150}, {0, 80, 190}, {0, 160, 170}, {60, 230, 170}};
-  const Place p = placeOf(f, step, across);
-  const float bend = noise2(p.x * 1.1f + f.t / 16.0f, float(step) * 0.5f, 42);
-  const float net = noise2(p.x * 2.4f + bend * 1.5f - f.t / 16.0f, float(step) * 0.75f + f.t * 0.125f, 43);
-  const float light = 1.0f - ramp(0.0f, 0.22f, std::fabs(net - 0.5f));
-  const float ray = wave(p.x * 0.8f + p.y * 0.35f + 0.15f * turn(f.t / 32.0f));
-  return add(blend(water, p.y + 0.04f * turn(f.t / 16.0f + p.x * 0.4f)),
-             scale({60, 170, 150}, p.y * (0.5f * light + 0.35f * ray * ray)));
-}
-
-Color fireAndIce(const FrameInfo& f, uint8_t step, float across) {
-  static const Color fire[] = {{255, 140, 20}, {255, 70, 0}, {225, 14, 0}};
-  static const Color ice[] = {{120, 190, 255}, {0, 110, 255}, {0, 30, 190}};
-  const Place p = placeOf(f, step, across);
-  const float flicker = noise2(p.x * 1.6f, float(step) * 0.55f - f.t * 0.25f, 44);
-  const float frost = noise2(p.x * 2.2f + f.t / 16.0f, float(step) * 0.8f, 45);
-  const float front = 0.5f + 0.14f * turn(f.t / 32.0f) + 0.16f * (noise2(p.x * 1.4f + 9.0f, f.t * 0.0625f, 46) - 0.5f);
-  const Color warm = blend(fire, p.y / 0.55f + 0.7f * (flicker - 0.5f));
-  const Color cold = blend(ice, (1.0f - p.y) / -0.6f + 1.15f + 0.6f * (frost - 0.5f));
-  const Color both = mix(warm, cold, ramp(-0.08f, 0.08f, p.y - front));
-  return add(both, scale({120, 60, 130}, bell((p.y - front) / 0.07f)));
-}
-
-Color soapBubble(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float a = noise2(p.x * 0.8f + f.t / 16.0f, float(step) * 0.33f, 47);
-  const float b = noise2(p.x * 1.1f + a * 1.6f, float(step) * 0.45f - f.t / 16.0f, 48);
-  const float film = 0.8f * b + 0.35f * a + p.y * 0.45f - f.t / 128.0f;
-  auto band = [&](float shift) { const float w = wave(film + shift); return 18.0f + 232.0f * w * w; };
-  return {band(0.0f), 0.75f * band(0.33f), band(0.62f)};
-}
-
 // One colour pours up over the one before it, a new one every 16 s.
 Color colourPour(const FrameInfo& f, uint8_t step, float across) {
   static const Color colors[] = {{0, 48, 255}, {255, 140, 0}, {220, 0, 90}, {0, 190, 120},
@@ -300,32 +151,6 @@ Color colourPour(const FrameInfo& f, uint8_t step, float across) {
   const uint32_t n = uint32_t(pour);
   const float front = -0.2f + 1.4f * wrap01(pour) + 0.06f * turn(p.x * 0.5f);
   return mix(colors[(n + 1) % kColors], colors[n % kColors], ramp(front - 0.14f, front + 0.14f, p.y));
-}
-
-// A rainbow ribbon wound round the stairs like a garland round a tree.
-Color rainbowGarland(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float along = p.y * 1.1f + p.x * 0.16f;
-  const float wind = wave(p.y * 4.0f + p.x * 0.45f - f.t / 16.0f);
-  return scale(loop(kNeon, along - f.t / 32.0f), 0.42f + 0.58f * smoothstep(wind));
-}
-
-Color retroSun(const FrameInfo& f, uint8_t step, float across) {
-  static const Color sky[] = {{255, 0, 80}, {190, 0, 150}, {70, 0, 190}, {20, 0, 120}};
-  const Place p = placeOf(f, step, across);
-  const float horizon = -p.half * 0.30f, up = p.Y - horizon;
-  Color color = blend(sky, up / (p.half - horizon));
-  const float cy = 0.50f, r = std::hypot(p.X, up - cy);
-  const Color sun = mix({255, 0, 90}, {255, 170, 0}, ramp(0.0f, 0.95f, up));
-  // Dark bars sink through the lower half of the sun.
-  const float bars = ramp(0.45f, 0.9f, wave(up / 0.36f + f.t / 16.0f)) * ramp(0.75f, 0.25f, up);
-  color = mix(color, mix(sun, {90, 0, 130}, 0.85f * bars), ramp(0.04f, -0.04f, r - 0.44f));
-  // The neon floor in front: lines that come towards the foot of the stairs.
-  const float depth = clamp01(-up / (p.half + horizon));
-  const float lines = wave(2.6f * std::sqrt(depth) - f.t / 16.0f);
-  const float rays = wave(p.x * 2.2f / (0.45f + depth) + 0.25f);
-  const Color ground = mix({40, 0, 110}, {0, 170, 255}, clamp01(0.75f * ramp(0.55f, 1.0f, lines) + 0.6f * ramp(0.75f, 1.0f, rays)));
-  return mix(color, ground, ramp(0.04f, -0.06f, up));
 }
 
 // ---------------------------------------------------------------- light shows
@@ -364,47 +189,6 @@ Color vortex(const FrameInfo& f, uint8_t step, float across) {
   return scale(loop(kNeon, angle + depth * 0.55f + f.t / 32.0f), (0.38f + 0.62f * smoothstep(arms)) * (0.75f + 0.25f * ramp(0.05f, 0.4f, r)));
 }
 
-Color codeRain(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  constexpr uint32_t kFalls = 200;  // in one round of the effect clock
-  const float at = (p.x + 1.0f) * 0.49999f * 12.0f;
-  const uint32_t column = uint32_t(at);
-  Color color = mix({0, 58, 24}, {0, 50, 50}, p.y);
-  for (uint32_t n = 0; n < 2; ++n) {
-    const float fall = f.t * (float(kFalls) / float(kClockS)) + random01(column * 3u + 70u) + 0.5f * float(n);
-    const float above = p.y - 1.4f + 2.2f * wrap01(fall);
-    const float tail = (above < 0.0f ? ramp(-0.34f, 0.0f, above) : std::exp(-above * 4.2f)) * ramp(1.0f, 0.82f, wrap01(fall));
-    const float sign = 0.45f + 0.55f * random01(hash32(column * 101u + uint32_t(step) * 13u) + uint32_t(wrap01(at) * 3.0f));
-    color = mix(color, mix({0, 235, 50}, {170, 255, 170}, bell(above / 0.20f) * 0.8f), tail * sign);
-  }
-  return color;
-}
-
-Color stainedGlass(const FrameInfo& f, uint8_t step, float across) {
-  static const Color glass[] = {{225, 0, 20}, {0, 50, 235}, {255, 140, 0}, {0, 160, 60}, {130, 0, 210}, {0, 150, 210}};
-  const Place p = placeOf(f, step, across);
-  const float u = p.X / 0.44f + 10.2f, v = p.Y / 0.60f + 10.0f;
-  float nearest = 9.0f, second = 9.0f;
-  uint32_t piece = 0;
-  for (int b = int(v) - 1; b <= int(v) + 1; ++b) {
-    for (int a = int(u) - 1; a <= int(u) + 1; ++a) {
-      const uint32_t cell = hash32(uint32_t(a) * 1031u + uint32_t(b) * 7u);
-      const float d = std::hypot(u - float(a) - 0.15f - 0.7f * random01(cell), v - float(b) - 0.15f - 0.7f * random01(cell + 1u));
-      if (d < nearest) {
-        second = nearest;
-        nearest = d;
-        piece = cell;
-      } else if (d < second) {
-        second = d;
-      }
-    }
-  }
-  // The sun wanders behind the window.
-  const float sun = bell(std::hypot(p.X - 0.45f * turn(f.t / 64.0f), (p.Y - 0.8f * p.half * turn(f.t / 128.0f)) / p.tall) / 0.75f);
-  const Color color = scale(glass[piece % 6u], 0.52f + 0.48f * sun);
-  return mix({58, 20, 80}, mix(color, {255, 220, 170}, 0.08f * sun), ramp(0.04f, 0.20f, second - nearest));
-}
-
 Color dragonScales(const FrameInfo& f, uint8_t step, float across) {
   static const Color hide[] = {{0, 190, 60}, {0, 190, 160}, {30, 80, 255}, {150, 0, 230}, {0, 120, 220}};
   const Place p = placeOf(f, step, across);
@@ -420,40 +204,12 @@ Color dragonScales(const FrameInfo& f, uint8_t step, float across) {
   return mix(mix({34, 0, 70}, {0, 30, 70}, p.y), scaled, body * (0.62f + 0.38f * glint));
 }
 
-Color pinwheel(const FrameInfo& f, uint8_t step, float across) {
-  static const Color paper[] = {{255, 0, 50}, {255, 130, 0}, {0, 190, 70}, {0, 90, 255}};
-  const Place p = placeOf(f, step, across);
-  const float r = std::hypot(p.X, p.Y);
-  const float turned = std::atan2(p.Y, p.X) / kTau - 0.22f * r + f.t / 64.0f;
-  const float blade = wrap01(turned * 8.0f);
-  Color color = scale(loop(paper, turned), 0.45f + 0.55f * smoothstep(1.0f - std::fabs(blade - 0.5f) * 2.0f));
-  return mix(color, {255, 215, 150}, bell(r / 0.11f));
-}
-
 Color plasma(const FrameInfo& f, uint8_t step, float across) {
   const Place p = placeOf(f, step, across);
   const float cx = p.X + 0.3f * turn(f.t / 64.0f), cy = p.Y + 0.6f * turn(f.t / 128.0f + 0.25f);
   const float v = turn(p.X * 0.9f + f.t / 64.0f) + turn(p.Y * 0.6f - f.t / 32.0f) + turn((p.X + p.Y) * 0.45f + f.t / 64.0f) +
                   turn(std::sqrt(cx * cx + cy * cy + 0.05f) * 0.9f - f.t / 64.0f);
   return loop(kNeon, v * 0.125f + f.t / 128.0f);
-}
-
-Color neonTunnel(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  // Frames of the staircase's own shape, coming out of its middle.
-  const float a = p.x * p.x, b = (p.Y / p.half) * (p.Y / p.half);
-  const float d = std::sqrt(std::sqrt(a * a + b * b));
-  const float frame = wave(d * 3.2f - f.t / 8.0f);
-  return scale(loop(kNeon, d * 0.7f - f.t / 32.0f), 0.40f + 0.60f * frame * frame);
-}
-
-Color kaleidoscope(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float r = std::sqrt(p.X * p.X + p.Y * p.Y + 0.004f);
-  const float angle = std::atan2(p.Y, p.X) / kTau + f.t / 128.0f;
-  const float mirror = std::fabs(wrap01(angle * 6.0f) - 0.5f) * 2.0f;  // six mirrored wedges
-  const float glass = wave(r * 1.6f + mirror * 0.45f - f.t / 16.0f), cut = wave(r * 2.3f - mirror * 0.8f + f.t / 32.0f);
-  return scale(loop(kNeon, r * 0.55f + mirror * 0.28f - f.t / 64.0f), 0.38f + 0.62f * smoothstep(0.55f * glass + 0.45f * cut));
 }
 
 Color galaxy(const FrameInfo& f, uint8_t step, float across) {
@@ -505,33 +261,6 @@ Color slowFireworks(const FrameInfo& f, uint8_t step, float across) {
   return color;
 }
 
-Color fireflies(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float leaves = noise2(p.x * 1.8f, float(step) * 0.7f + f.t / 16.0f, 51);
-  Color color = mix(mix({0, 62, 16}, {0, 52, 62}, p.y), {10, 95, 20}, 0.6f * leaves);
-  for (uint32_t n = 0; n < 12; ++n) {
-    const float own = random01(n + 90u);
-    const float X = 0.43f * turn(f.t * float(1 + n % 2) / 256.0f + own * 7.0f);
-    const float Y = p.half * (0.75f * turn(f.t / 128.0f + own * 13.0f) + 0.25f * turn(f.t / 64.0f + own * 29.0f));
-    const float glow = ramp(0.25f, 0.95f, wave(f.t * (n % 2 ? 1.0f / 16.0f : 5.0f / 64.0f) + own));
-    color = mix(color, {225, 205, 30}, glow * bell((p.X - X) / 0.10f) * bell((p.Y - Y) / (0.18f * p.tall)));
-  }
-  return color;
-}
-
-// The tree's fairy lights, each bulb in the colour of its place in a gradient.
-Color jewelSparkle(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float at = p.y * 0.8f + p.x * 0.1f - f.t / 64.0f;
-  const uint32_t bulb = hash32(uint32_t(step) * 4099u + uint32_t(std::lround((across + 1.0f) * 512.0f)));
-  constexpr uint32_t kGlows = 640;  // glows of 6.4 s in one round of the effect clock
-  const float phase = f.t * (float(kGlows) / float(kClockS)) + float(bulb >> 8) * (1.0f / 16777216.0f);
-  const uint32_t dice = hash32(bulb ^ (uint32_t(phase) % kGlows * 0x9E3779B9u));
-  const float rise = std::sin(0.5f * kTau * wrap01(phase));
-  const Color color = loop(kNeon, at);
-  return mix(scale(color, 0.40f), dice % 5u < 2u ? mix(color, {255, 200, 140}, 0.55f) : color, dice % 5u < 3u ? rise * rise : 0.0f);
-}
-
 Color snowfall(const FrameInfo& f, uint8_t step, float across) {
   const Place p = placeOf(f, step, across);
   Color color = mix({30, 60, 190}, {12, 6, 105}, p.y);
@@ -564,20 +293,6 @@ Color waterfall(const FrameInfo& f, uint8_t step, float across) {
   const float foam = ramp(0.25f, 0.0f, p.y) * (0.45f + 0.55f * noise2(p.x * 2.5f + f.t * 0.25f, float(step) - f.t * 0.125f, 57));
   const Color water = mix({0, 40, 170}, {70, 190, 240}, ramp(0.2f, 0.85f, 0.6f * wide + 0.4f * thin));
   return mix(water, {200, 215, 230}, 0.85f * foam);
-}
-
-Color beatingHeart(const FrameInfo& f, uint8_t step, float across) {
-  const Place p = placeOf(f, step, across);
-  const float beat = 0.5f * wave(f.t * 0.25f) + 0.5f * wave(f.t * 0.5f - 0.1f);
-  const float size = 0.40f + 0.020f * beat;
-  const float x = std::fabs(p.X) / size, y = (p.Y - p.half * 0.08f) / size;
-  // The curve (x^2 + y^2 - 1)^3 = x^2 y^3, turned into roughly the distance from it.
-  const float lobe = y - 0.62f * std::sqrt(x + 0.02f) + 0.10f;
-  const float d = std::sqrt(x * x + lobe * lobe * 0.95f) - 0.98f;
-  const float ring = wave(d * 0.9f - f.t / 8.0f);
-  const Color around = scale(mix({150, 0, 110}, {60, 0, 170}, ramp(0.0f, 2.2f, d)), 0.45f + 0.55f * ring);
-  const Color inside = mix({255, 0, 20}, {255, 60, 70}, 0.35f * beat + 0.65f * ramp(-0.2f, -1.0f, d));
-  return mix(around, inside, ramp(0.13f, -0.13f, d));
 }
 
 // ---------------------------------------------------------------- living pictures
@@ -692,48 +407,25 @@ const Show kShows[] = {
     {"Trident", "The golden trident on blue, with a gleam running up it.", Group::Ukraine, trident},
     {"Poppies", "Red poppies sway in the grass under a summer sky.", Group::Ukraine, poppies},
     {"Pysanka", "A painted Easter egg as high as the stairs, turning so all its patterns pass by.", Group::Ukraine, pysanka},
-    {"Ukrainian flag", "The flag over the whole staircase, blue above yellow, rippling in a light wind.", Group::Ukraine, ukrainianFlag},
     {"Blue and yellow tide", "Blue melts into yellow and back, and the whole gradient slides up the stairs.", Group::Ukraine, blueYellowTide},
     {"Wheat and sky", "A field of wheat sways under a blue sky with drifting clouds.", Group::Ukraine, wheatAndSky},
-    {"Carpathians", "Ridge behind ridge at dawn, with mist moving through the valleys.", Group::Ukraine, carpathians},
     {"Vyshyvanka", "Red and dark blue embroidery on linen climbs slowly from step to step.", Group::Ukraine, vyshyvanka},
     {"Sunflower", "A tall sunflower nods against the sky while its petals turn.", Group::Ukraine, sunflower},
     {"Blue and gold braid", "A blue and a golden ribbon wind round each other all the way up.", Group::Ukraine, blueGoldBraid},
 
-    {"Turning gradient", "One gradient over everything, and its direction goes round like the hand of a clock.", Group::Gradients, turningGradient},
-    {"Watercolour", "Six wet paints wander over the stairs and run into each other.", Group::Gradients, watercolour},
-    {"Satin", "Heavy silk hangs in deep, swaying folds and slowly changes colour.", Group::Gradients, satin},
-    {"Hourglass", "Coloured sand runs through the narrow middle of the stairs.", Group::Gradients, hourglass},
-    {"Ripple pool", "Rings from four drops run through each other on blue-green water.", Group::Gradients, ripplePool},
-    {"Day and night", "Sunrise, noon, sunset, then the moon and stars: a whole day in two minutes.", Group::Gradients, dayAndNight},
-    {"Cotton candy", "Pink, peach, lavender and baby blue slide past in soft puffs.", Group::Gradients, cottonCandy},
-    {"Peacock", "Teal, emerald, gold and violet flow up in feathered arcs.", Group::Gradients, peacock},
-    {"Ocean depth", "Bright turquoise at the top, deep blue at the bottom, sunlight playing in the water.", Group::Gradients, oceanDepth},
-    {"Fire and ice", "Fire climbs from below, ice comes down from above, and they push each other back and forth.", Group::Gradients, fireAndIce},
-    {"Soap bubble", "The shifting colours of a soap film, never the same twice.", Group::Gradients, soapBubble},
     {"Colour pour", "One colour pours up over the last, and every pour brings a new one.", Group::Gradients, colourPour},
-    {"Rainbow garland", "A rainbow ribbon wound round the stairs like a garland round a tree.", Group::Gradients, rainbowGarland},
-    {"Retro sun", "An eighties sunset: a striped sun over a neon floor that rolls towards you.", Group::Gradients, retroSun},
 
     {"Disco floor", "A dance floor of large tiles, each changing colour in its own time.", Group::Shows, discoFloor},
     {"Lighthouse", "A striped lighthouse by the sea sweeps its two beams through the night.", Group::Shows, lighthouse},
     {"Vortex", "A rainbow whirlpool draws everything into the middle of the stairs.", Group::Shows, vortex},
-    {"Code rain", "Green signs run down the stairs in columns, as in the film.", Group::Shows, codeRain},
-    {"Stained glass", "A church window in deep colours, with the sun wandering behind it.", Group::Shows, stainedGlass},
     {"Dragon scales", "Rows of scales shimmer from green to violet as if something breathes.", Group::Shows, dragonScales},
-    {"Pinwheel", "A paper pinwheel in four colours turns in a light wind.", Group::Shows, pinwheel},
     {"Plasma", "Neon colours swirl through each other like in an old computer demo.", Group::Shows, plasma},
-    {"Neon tunnel", "Glowing frames fly out of the middle of the stairs, one after another.", Group::Shows, neonTunnel},
-    {"Kaleidoscope", "Six mirrored wedges of coloured glass turn and change.", Group::Shows, kaleidoscope},
     {"Galaxy", "A spiral galaxy turns slowly among twinkling stars.", Group::Shows, galaxy},
     {"Comets", "Comets with long coloured tails fall across a violet night.", Group::Shows, comets},
     {"Slow fireworks", "Fireworks open like flowers over the stairs and fade.", Group::Shows, slowFireworks},
-    {"Jewel sparkle", "Hundreds of small bulbs twinkle, each in the colour of a gradient that slides behind them.", Group::Shows, jewelSparkle},
     {"Snowfall", "Soft snowflakes sink through a blue evening onto a white drift.", Group::Shows, snowfall},
-    {"Fireflies", "Fireflies wander through a dark green wood, glowing on and off.", Group::Shows, fireflies},
     {"Equaliser", "Six columns rise and fall as if they were listening to slow music.", Group::Shows, equaliser},
     {"Waterfall", "Water streams down the stairs in long strands and ends in white foam.", Group::Shows, waterfall},
-    {"Beating heart", "A big red heart beats, and each beat sends a wave of colour outwards.", Group::Shows, beatingHeart},
 
     {"Jellyfish", "Two glowing jellyfish pulse and drift, trailing their tentacles.", Group::Living, jellyfish},
     {"Koi pond", "Three koi swim in long curves through a dark green pond.", Group::Living, koiPond},

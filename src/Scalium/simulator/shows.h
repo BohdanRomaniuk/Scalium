@@ -9,8 +9,9 @@
 // picture, 36 LEDs wide and a step high for each row.
 //
 //   shows.cpp    looks for any occasion, not only Christmas
-//   redrawn.cpp  a new version of every look the controller has, made for a staircase: those were
-//                made for one long strip, and give each step one colour or random clouds
+//   redrawn.cpp  a new version of each of the 20 looks the controller had in 1.7.0, made for a
+//                staircase: those were made for one long strip, and give each step one colour or
+//                random clouds
 //
 // They follow the rules of the firmware's own looks (never dark, no jumps, a seamless restart of
 // the effect clock, warm looks warm; shows_check.cpp checks it), so a chosen one can move to

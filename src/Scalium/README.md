@@ -248,6 +248,7 @@ python build.py --upload                  # then flash over USB
 python build.py --ota <address>           # then install over Wi-Fi on a controller running Scalium
 python build.py --over-wled <address>     # then install over Wi-Fi on a controller running WLED
 python build.py --monitor                 # then show what the controller reports over USB (Ctrl+C ends it)
+python build.py --simulator               # only the simulator, see below
 ```
 
 `Scalium_<version>.bin` is for installing over Wi-Fi; `Scalium_<version>_full.bin` holds the
@@ -283,6 +284,37 @@ Upload `../wled/firmware/WLED_16.0.1_ESP32_Staircase.bin` under **System > New f
 flash it over USB with `python build.py --upload` in `../wled` (without `--erase`). WLED finds
 its settings, presets and Wi-Fi details as it left them: Scalium keeps its own settings
 elsewhere and never touches WLED's.
+
+## Simulator
+
+`python build.py --simulator` compiles `lib/stairs` to WebAssembly and puts it in one page,
+`firmware/Scalium_<version>_simulator.html`. It opens from disk in any browser, with no server
+and no internet; only the 3D view needs WebGL 2. The engine in it is the controller's,
+unchanged, so walks, the Christmas hours, the looks and the power limit behave as on the stairs;
+the page plays the sensors, the clock and the strip, and draws the light on the stairs. The
+first run downloads the compiler, Zig, pinned in `simulator/requirements.txt`.
+
+| | |
+|---|---|
+| **All looks** | On the picture, and the default: every look side by side, each on small stairs. **Proposed** has the looks the controller does not have yet: Ukraine, gradients over all the stairs, light shows and living pictures for any occasion, then those for every evening and for Christmas, and other ways the steps could come on. **New versions** shows each of the controller's looks beside one redrawn for a staircase. ♥ puts one into **My picks**, a list to copy. |
+| **2D / 3D** | On the picture. 2D shows the stairs from the front with every LED, not to scale. 3D is a staircase in a room, to look around: drag to turn, scroll or pinch to come closer. |
+| **Show** | What the controller shows, one look on its own, or your picks in turn; with every step lit or on a walk. |
+| **Clock** | Date and time, in the controller's time zone (`config.h`), and how fast the clock runs. |
+| **People** | Walk up or down (0.6 s a step), or movement at one sensor. Each sensor's output stays high for 3 s, like a PIR sensor's. |
+| Settings | The same as on the page, with the same defaults. **Settings from your controller** takes over everything at once: paste what `http://scalium.local/api/settings` shows. |
+| **View** | Exposure and the material of the steps; in 3D also where to look from and the width of the steps. |
+| **What happened** | The engine's decisions, worded as on the page. |
+
+What the drawing assumes: each strip lies in a profile under the nose of its step and shines
+down, on the riser below it and on the step below that; steps rise 17 cm and go 28 cm, with a
+wall on one side. The light falls off with distance and angle, the lit steps throw some back
+into the room, and steps in its way cast shadows. 2D shows only the light on the risers. On a
+slow graphics card 3D gets softer rather than slower. A screen cannot be as bright as LEDs in a
+dark stairwell, so compare looks with each other rather than with the real stairs; **Exposure**
+makes the whole picture brighter or darker.
+
+The sensors in the simulator are clean: no noise on the wires, no sensor that keeps firing. The
+clock is set from the start. Wi-Fi, the page and the WLED app are not part of it.
 
 ## First start
 
@@ -504,6 +536,7 @@ than needed. Where a gap can put somebody on dark steps, it says so here.
 | `src/storage.cpp` | What survives a power cut. |
 | `src/boot_guard.cpp` | Going back to the previous firmware after repeated crashes. |
 | `test/` | The tests, run by `python build.py --test`. |
+| `simulator/` | The simulator: `sim.cpp` drives the engine the way `src/main.cpp` does, `index.html` is the page, `shows.cpp` and `redrawn.cpp` hold proposed looks; built by `python build.py --simulator`. See its [README](simulator/README.md). |
 | `partitions.csv` | Flash layout, identical to the WLED build's. |
 | `build.py`, `requirements.txt`, `platformio.ini` | The build, with every version pinned. |
 | `extra_script.py` | Part of the build: takes the version from `../../version.txt` and makes the full flash image. |

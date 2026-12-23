@@ -1,0 +1,1904 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scalium simulator</title>
+<meta name="claude:search" content="A simulator of LED staircase lighting: a staircase in 2D or 3D whose steps are lit by LED strips under each nose, driven by the stair controller's own firmware compiled to WebAssembly. See all looks side by side, from candlelight, Christmas pictures and a rippling Ukrainian flag to gradients, fireworks and koi, compare the old looks with new versions, pick favourites, set the clock, send people up and down, and watch the colours fall on the steps and the wall. Also called a stair light simulator or LED strip preview.">
+<!--
+  The Scalium staircase in the browser. The firmware's own engine (lib/stairs, compiled to
+  WebAssembly by `python build.py --simulator`) decides what the LEDs show; this page plays
+  the sensors, the clock and the strip, and draws the light the strip throws on the stairs.
+  One file with no external resources: it opens from disk, without a server or internet.
+-->
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0e1012; --panel: #16191c; --line: #262a2f; --text: #e6e6e6; --dim: #8b929a; --accent: #f0b34a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { display: grid; grid-template-columns: 1fr 340px; height: 100%; }
+#view { position: relative; min-height: 0; overflow: hidden; background: #000; }
+#flat, #stairs { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stairs { cursor: grab; touch-action: none; }
+#stairs:active { cursor: grabbing; }
+#hud { position: absolute; left: 12px; top: 10px; pointer-events: none; text-shadow: 0 1px 3px #000;
+  display: flex; flex-direction: column; gap: 2px; }
+#hud .big { font-size: 26px; font-weight: 600; letter-spacing: .5px; }
+#hud .look { font-size: 16px; color: var(--accent); }
+#hud .small { color: #b8bec5; font-size: 13px; }
+#screens { position: absolute; right: 28px; top: 12px; z-index: 2; }
+#screens button { min-width: 48px; }
+#help { position: absolute; right: 12px; bottom: 10px; color: #9aa1a9; font-size: 12px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+#error { position: absolute; inset: 0; display: none; place-items: center; padding: 24px; text-align: center; color: #f88; }
+aside { background: var(--panel); border-left: 1px solid var(--line); overflow-y: auto; padding: 6px 14px 24px; }
+h1 { font-size: 17px; margin: 10px 0 2px; }
+h1 small { color: var(--dim); font-weight: 400; font-size: 12px; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 18px 0 8px;
+  border-top: 1px solid var(--line); padding-top: 12px; }
+.row { display: flex; align-items: center; gap: 8px; margin: 6px 0; min-height: 28px; }
+.row > label:first-child { flex: 1; color: #c9ced4; }
+.row input[type=range] { width: 120px; }
+.row select { min-width: 0; }
+.row output { width: 54px; text-align: right; color: var(--dim); font-variant-numeric: tabular-nums; }
+input, select, button { font: inherit; color: var(--text); background: #1f2327; border: 1px solid #333940;
+  border-radius: 6px; padding: 4px 8px; }
+input[type=number] { width: 84px; }
+input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+input[type=range] { accent-color: var(--accent); padding: 0; }
+button { cursor: pointer; }
+button:hover:enabled { border-color: #4b525a; background: #262b30; }
+button:disabled { color: #5d646b; cursor: default; }
+button.on { border-color: var(--accent); color: var(--accent); }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.buttons button { flex: 1 1 auto; }
+.seg { display: flex; }
+.seg button { border-radius: 0; flex: 1 1 auto; white-space: nowrap; padding: 4px 9px; }
+.seg button:first-child { border-radius: 6px 0 0 6px; }
+.seg button:last-child { border-radius: 0 6px 6px 0; }
+.status { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 13px; }
+.status span:nth-child(odd) { color: var(--dim); }
+.dots { display: flex; gap: 12px; font-size: 12px; color: var(--dim); }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #333; margin-right: 4px; }
+.dot.high { background: #e55; box-shadow: 0 0 6px #e55; }
+.dot.active { background: var(--accent); box-shadow: 0 0 6px var(--accent); }
+#events { font-size: 12px; color: #b5bbc2; display: flex; flex-direction: column; gap: 3px; }
+#events time { color: var(--dim); margin-right: 6px; font-variant-numeric: tabular-nums; }
+.hint { color: var(--dim); font-size: 12px; margin: 4px 0; }
+details { margin: 14px 0 0; }
+summary { cursor: pointer; color: #c9ced4; }
+textarea { width: 100%; font: 12px/1.3 ui-monospace, Consolas, monospace; color: var(--text); background: #1f2327;
+  border: 1px solid #333940; border-radius: 6px; padding: 6px; resize: vertical; }
+.heart { padding: 2px 8px; color: #8b929a; line-height: 1.3; }
+.heart[aria-pressed=true] { color: #ff6b6b; border-color: #7a3a3a; background: #2a1c1d; }
+#gallery { position: absolute; inset: 0; overflow-y: auto; padding: 0 16px 40px; }
+#galleryBar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  min-height: 56px; margin: 0 -16px; padding: 10px 210px 10px 16px; background: #000; }
+#galleryBar label { display: flex; align-items: center; gap: 6px; color: #c9ced4; }
+#gallery h2 { border: 0; padding: 0; margin: 18px 0 10px; color: #c9ced4; }
+.shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 20px 14px; }
+.shelf.pairs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 22px 26px; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.picture { position: relative; }
+.tag { position: absolute; left: 14px; top: 14px; padding: 2px 8px; border-radius: 9px; background: #000b; color: #c9ced4; font-size: 12px; }
+.tag.new { background: #f0b04a; color: #14181c; font-weight: 600; }
+.card { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card .picture { padding: 0; border: 1px solid #1d2024; border-radius: 8px; overflow: hidden; background: #08090a; }
+.card .picture:hover, .card .picture:focus-visible { border-color: var(--accent); }
+.card canvas { display: block; width: 100%; aspect-ratio: var(--shape); }
+.card .line { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.card .name { font-weight: 600; }
+.card .hint { margin: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.chips button { padding: 2px 8px; font-size: 13px; }
+.hidden, body:not([data-screen="2d"]) .only2d, body:not([data-screen="3d"]) .only3d,
+body:not([data-screen="looks"]) .onlyLooks, body[data-screen="looks"] .notLooks { display: none !important; }
+@media (max-width: 760px) {
+  main { grid-template-columns: 1fr; grid-template-rows: auto auto; height: auto; }
+  #view { height: 56vh; }
+  body[data-screen="looks"] #view { height: 86vh; }
+  #galleryBar { padding: 54px 16px 10px; }
+  #galleryShow { width: 100%; }
+  #galleryShow button { flex: 1 1 auto; padding: 6px 4px; font-size: 12.5px; }
+  #hud .big { font-size: 20px; }
+  .shelf { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  aside { border-left: 0; border-top: 1px solid var(--line); }
+}
+</style>
+</head>
+<body data-screen="looks">
+<main>
+  <div id="view">
+    <div id="gallery" class="onlyLooks">
+      <div id="galleryBar">
+        <div class="seg" id="galleryShow" role="group" aria-label="Which looks">
+          <button data-gallery="new">Proposed</button><button data-gallery="redrawn">New versions</button><button data-gallery="now">On the stairs now</button><button data-gallery="picks">My picks</button>
+        </div>
+        <label><input type="checkbox" id="galleryWalk"> On a walk</label>
+      </div>
+      <div id="shelves"></div>
+    </div>
+    <canvas id="flat" class="only2d" role="img" aria-label="The stairs from the front"></canvas>
+    <canvas id="stairs" class="only3d" role="img" aria-label="The stairs in 3D"></canvas>
+    <div id="hud" class="notLooks">
+      <div class="big" id="hudTime">--:--</div>
+      <div class="look" id="hudLook"></div>
+      <div class="small" id="hudInfo"></div>
+    </div>
+    <div class="seg" id="screens" role="group" aria-label="View">
+      <button data-screen-is="looks">All looks</button><button data-screen-is="2d">2D</button><button data-screen-is="3d">3D</button>
+    </div>
+    <div id="help" class="notLooks"></div>
+    <div id="error"></div>
+  </div>
+
+  <aside>
+    <h1>Scalium simulator <small id="version"></small></h1>
+    <div class="hint">The firmware's own engine and looks, on a staircase drawn in the browser.</div>
+
+    <h2>My picks</h2>
+    <div class="hint" id="picksHint">Press ♥ on every look you like. The list appears here, ready to copy.</div>
+    <div class="chips" id="picksList"></div>
+    <div id="picksOut" class="hidden">
+      <textarea id="picksText" rows="4" readonly aria-label="My picks as text"></textarea>
+      <div class="buttons"><button id="picksCopy">Copy the list</button><button id="picksClear">Clear</button></div>
+    </div>
+
+    <div class="notLooks">
+    <h2>Show</h2>
+    <div class="seg" id="showMode">
+      <button data-show="controller" class="on">The controller</button><button data-show="look">One look</button>
+      <button data-show="picks">My picks</button>
+    </div>
+    <div id="lookPick" class="hidden">
+      <div class="row"><label for="look">Look</label><select id="look"></select><button class="heart" id="lookHeart">♥</button></div>
+      <div class="hint" id="lookNote"></div>
+      <div class="buttons"><button id="prevLook">◀ Previous</button><button id="nextLook">Next ▶</button></div>
+    </div>
+    <div id="stageMode" class="hidden">
+      <div class="seg" id="walkMode">
+        <button data-walk="0">Every step lit</button><button data-walk="1">On a walk</button>
+      </div>
+      <div class="row"><label for="entrance">Steps come on</label><select id="entrance"></select></div>
+      <div class="hint" id="entranceNote"></div>
+    </div>
+
+    <h2>Clock</h2>
+    <div class="row"><label for="date">Date</label><input type="date" id="date"></div>
+    <div class="row"><label for="time">Time (Lviv)</label><input type="time" id="time"></div>
+    <div class="row"><label for="speed">Speed</label>
+      <select id="speed">
+        <option value="1">Real time</option><option value="2">2×</option><option value="5">5×</option>
+        <option value="20">20×</option><option value="60">60×: a minute a second</option>
+      </select>
+      <button id="pause">Pause</button>
+    </div>
+    <div class="buttons">
+      <button data-at="1080">Evening, 18:00</button><button data-at="180">Night, 03:00</button><button data-at="720">Day, 12:00</button>
+    </div>
+
+    <h2>People</h2>
+    <div class="buttons">
+      <button id="walkUp">Walk up</button><button id="walkDown">Walk down</button>
+    </div>
+    <div class="buttons">
+      <button data-sensor="0">At the bottom</button><button data-sensor="1">At the top</button>
+      <button data-sensor="2" id="underButton">Under the stairs</button>
+    </div>
+    <div class="dots">
+      <span><i class="dot" id="dot0"></i>bottom</span><span><i class="dot" id="dot1"></i>top</span>
+      <span><i class="dot" id="dot2"></i>under</span>
+    </div>
+    <div class="hint">A walk takes 0.6 s a step. Red: a sensor's output is high; yellow: the controller believes it.</div>
+
+    <h2>Now</h2>
+    <div class="status" id="status"></div>
+    </div>
+
+    <div id="settings"></div>
+    <details id="import">
+      <summary>Settings from your controller</summary>
+      <div class="hint">Open http://scalium.local/api/settings, copy all of it and paste it here.</div>
+      <textarea id="importText" rows="4" spellcheck="false" placeholder='{"values":{"mode":0,...}}'></textarea>
+      <div class="buttons"><button id="importApply">Use these settings</button></div>
+      <div class="hint" id="importResult"></div>
+    </details>
+
+    <h2>View</h2>
+    <div class="buttons only3d">
+      <button data-camera="front">From the bottom</button><button data-camera="side">From the side</button>
+      <button data-camera="top">From the top</button>
+    </div>
+    <div class="row"><label for="exposure">Exposure</label><input type="range" id="exposure" min="-3" max="3" step="0.1" value="0"><output id="exposureOut"></output></div>
+    <div class="row"><label for="material">Steps</label>
+      <select id="material">
+        <option value="oak">Light oak</option><option value="walnut">Walnut</option>
+        <option value="concrete">Concrete</option><option value="white">White</option>
+      </select>
+    </div>
+    <div class="row"><label for="width">Step width</label><input type="range" id="width" min="60" max="160" step="5" value="100"><output id="widthOut"></output></div>
+    <div class="hint">The strip is drawn in a profile under the nose of each step, shining down on the riser
+      and on the step below. Screens cannot show how bright LEDs are: use Exposure to compare looks.</div>
+
+    <div class="notLooks">
+    <h2>What happened</h2>
+    <div id="events"></div>
+    </div>
+    <div class="buttons"><button id="reset">Start the controller again</button><button id="defaults">Default settings</button></div>
+  </aside>
+</main>
+
+<script id="firmware" type="application/octet-stream">/*FIRMWARE*/</script>
+<script id="stageEngine" type="application/octet-stream">/*STAGE*/</script>
+<script id="shows" type="application/octet-stream">/*SHOWS*/</script>
+<script type="module">
+'use strict';
+const $ = (id) => document.getElementById(id);
+const VERSION = '/*VERSION*/';
+$('version').textContent = VERSION.startsWith('/*') ? '' : 'firmware ' + VERSION;
+
+function fail(message) {
+  $('error').style.display = 'grid';
+  $('error').textContent = message;
+  throw new Error(message);
+}
+
+// ---------------------------------------------------------------- the firmware
+
+if ($('firmware').textContent.startsWith('/*')) fail('This is the page template. Open the page `python build.py --simulator` makes.');
+// The modules print nothing; these three are only there because the C library links them.
+const wasi = { fd_close: () => 0, fd_seek: () => 0, fd_write: () => 0 };
+async function load(id) {
+  const bytes = Uint8Array.from(atob($(id).textContent.trim()), (c) => c.charCodeAt(0));
+  const { exports } = (await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi })).instance;
+  exports._initialize();
+  return exports;
+}
+const fw = await load('firmware');  // the controller: lib/stairs, driven by sim.cpp
+const shows = await load('shows');  // looks one at a time: the controller's, those of shows.cpp and of redrawn.cpp
+// The stage: other ways the steps could come on, somebody who walks up and down for them, and the
+// looks proposed first. An engine built before (engine.wasm), or the controller's once that has them.
+const stage = $('stageEngine').textContent.trim() ? await load('stageEngine') : fw;
+const cString = (pointer, from = fw) => {
+  const memory = new Uint8Array(from.memory.buffer);
+  let end = pointer;
+  while (memory[end]) end++;
+  return new TextDecoder().decode(memory.subarray(pointer, end));
+};
+
+// The settings table of lib/stairs/src/stairs/settings.h.
+const SETTINGS = {};
+for (let i = 0; i < fw.sim_setting_count(); i++) {
+  SETTINGS[cString(fw.sim_setting_key(i))] = {
+    index: i, lowest: fw.sim_setting_lowest(i), highest: fw.sim_setting_highest(i), initial: fw.sim_setting_default(i),
+  };
+}
+const getSetting = (key) => fw.sim_get(SETTINGS[key].index);
+// The stage's engine has settings of its own, which follow the controller's. They are sent twice:
+// halfway from one staircase to another there can be too many LEDs, and the engine mends that.
+const STAGE_KEYS = Array.from({ length: stage.sim_setting_count() }, (_, i) => cString(stage.sim_setting_key(i), stage));
+function tellStage() {
+  if (stage === fw) return;
+  for (let time = 0; time < 2; time++) STAGE_KEYS.forEach((key, i) => { if (SETTINGS[key]) stage.sim_set(i, getSetting(key)); });
+}
+const NOTES = {
+  'Warm white': 'Plain and steady; Warmth moves it from light to amber.',
+  'Candlelight': 'Every step is its own candle, wandering gently in brightness.',
+  'Embers': 'Deep orange with slow brighter patches drifting through it.',
+  'Sunset': 'Gold at one end of the stairs, dusk red at the other.',
+  'Golden tide': 'Warm gold, a slow wave of brightness rolling along.',
+  'Lava': 'Glowing veins in a dark red crust, creeping along.',
+  'Honey': 'Golden yellow with paler light drifting through it.',
+  'Warm mist': 'Warm white with soft drifts of brightness.',
+  'Blend wave': 'Two hues blending into each other in a slow wave.',
+  'Emerald': 'Christmas-tree greens moving like slow clouds.',
+  'Party': 'Purple, pink, orange and yellow waves running up.',
+  'Rainbow': 'A rainbow marching along the stairs.',
+  'Dusk': 'Deep red, orange and violet clouds.',
+  'Landscape': 'Green, gold and sky blue, flowing down.',
+  'Two sines': 'Two coloured waves passing through each other.',
+  'Pink splash': 'Red and magenta clouds.',
+  'Lagoon': 'Blue, cyan and yellow waves.',
+  'Fairy lights': 'A green tree with coloured bulbs glowing up here and there.',
+  'Aurora': 'Green, blue and violet clouds.',
+  'Frost': 'Deep blue, sky blue and white clouds.',
+};
+// The controller's looks come first, numbered as there; the rest are only proposed. `from` is the
+// module that draws a look and `at` its number there. `colourful` looks have the brightness of the
+// Christmas ones.
+const LOOKS = [], KNOWN_LOOKS = fw.sim_effect_count(), WARM_LOOKS = fw.sim_warm_look_count();
+const lookNamed = (name) => LOOKS.find((look) => look.name === name);
+function addLook(from, at, name, note, more) {
+  const same = lookNamed(name);
+  if (same) same.note ||= note;  // proposed here, and the controller has it by now
+  else LOOKS.push({ id: LOOKS.length, from, at, name, note, ...more });
+}
+for (let i = 0; i < KNOWN_LOOKS; i++) {
+  const name = cString(shows.show_name(i), shows);
+  addLook(shows, i, name, NOTES[name] ?? '', { christmas: i >= WARM_LOOKS });
+}
+for (let i = stage.sim_effect_count(); i < stage.sim_look_count(); i++) {
+  addLook(stage, i, cString(stage.sim_look_name(i), stage), cString(stage.sim_look_note(i), stage),
+    { christmas: stage.sim_look_christmas(i) === 1, proposed: true });
+}
+// Those of shows.cpp are for any occasion and come in groups; each of redrawn.cpp is a new version
+// of one the controller has (`redraws`).
+const SHOW_GROUPS = ['Ukraine', 'Gradients over all the stairs', 'Light shows', 'Living pictures'];
+for (let i = KNOWN_LOOKS; i < shows.show_count(); i++) {
+  const redraws = shows.show_redraws(i);
+  addLook(shows, i, cString(shows.show_name(i), shows), cString(shows.show_note(i), shows),
+    { proposed: true, ...(redraws < 0 ? { group: SHOW_GROUPS[shows.show_group(i)] } : { redraws, christmas: LOOKS[redraws].christmas }) });
+}
+for (const look of LOOKS) look.colourful = Boolean(look.christmas || look.group);
+// How the steps come on; the first way is the controller's.
+const ENTRANCES = Array.from({ length: stage.sim_entrance_count() }, (_, id) => (
+  { id, name: cString(stage.sim_entrance_name(id), stage), note: cString(stage.sim_entrance_note(id), stage),
+    look: lookNamed(cString(stage.sim_look_name(stage.sim_entrance_look(id)), stage))?.id ?? 0 }));
+
+// ---------------------------------------------------------------- saved between visits
+
+// In the browser's storage, and, on claude.ai, also kept across a reload by a new version of
+// the page (window.claude.hot), where the storage may be unavailable.
+const STORE = 'scalium-simulator';
+const hot = window.claude?.hot;
+const hotData = await new Promise((resolve) => (hot?.ready ? hot.ready(resolve) : resolve(hot?.data ?? {})));
+const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE)) || hotData?.saved || {}; } catch { return hotData?.saved || {}; } })();
+saved.settings ??= { xmas: 1 };  // the first visit opens on the Christmas looks
+saved.view ??= {};
+saved.picks ??= [];  // names of looks and entrances; their numbers change when looks are added
+// Written a moment later, once: turning the camera changes it many times a second.
+let saveTimer = 0;
+const saveNow = () => {
+  clearTimeout(saveTimer);
+  saveTimer = 0;
+  try { localStorage.setItem(STORE, JSON.stringify(saved)); } catch { /* storage not allowed */ }
+};
+const save = () => { saveTimer ||= setTimeout(saveNow, 300); };
+addEventListener('pagehide', () => { if (saveTimer) saveNow(); });
+hot?.snapshot?.(() => ({ saved }));
+
+function setSetting(key, value) {
+  if (!SETTINGS[key]) return;
+  fw.sim_set(SETTINGS[key].index, value);
+  tellStage();
+  saved.settings[key] = getSetting(key);
+  save();
+}
+for (const [key, value] of Object.entries(saved.settings)) if (SETTINGS[key]) fw.sim_set(SETTINGS[key].index, value);
+
+// ---------------------------------------------------------------- the clock (Europe/Kyiv, as config.h)
+
+const ZONE = (() => {
+  for (const zone of ['Europe/Kyiv', 'Europe/Kiev']) {
+    try { new Intl.DateTimeFormat('en', { timeZone: zone }); return zone; } catch { /* older browser */ }
+  }
+  return 'UTC';
+})();
+const zoneParts = new Intl.DateTimeFormat('en-GB', {
+  timeZone: ZONE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+});
+function localParts(utcMs) {
+  const p = {};
+  for (const { type, value } of zoneParts.formatToParts(new Date(utcMs))) p[type] = Number(value);
+  return p;
+}
+function zoneOffsetMs(utcMs) {
+  const p = localParts(utcMs);
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(utcMs / 1000) * 1000;
+}
+function utcOf(dateText, minute) {
+  const [y, m, d] = dateText.split('-').map(Number);
+  const naive = Date.UTC(y, m - 1, d) + minute * 60000;
+  let utc = naive - zoneOffsetMs(naive);
+  utc = naive - zoneOffsetMs(utc);  // right on the day the clocks change, too
+  return utc;
+}
+const pad = (n) => String(n).padStart(2, '0');
+const hhmm = (minute) => `${pad(Math.floor(minute / 60))}:${pad(minute % 60)}`;
+
+let wallAtZero = 0;  // UTC ms when the controller's own clock read 0
+let paused = false;
+const engineMs = () => fw.sim_now();
+const wallMs = () => wallAtZero + engineMs();
+
+function today() {
+  const p = localParts(Date.now());
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+}
+function setWall(dateText, minute) {
+  wallAtZero = utcOf(dateText, minute) - engineMs();
+  saved.view.date = dateText;
+  saved.view.minute = minute;
+  save();
+  feedClock();
+  showClockInputs(true);
+}
+let lastMinuteKey = -1, lastMinute = 0;
+function feedClock() {
+  const wall = wallMs();
+  const key = Math.floor(wall / 30000);
+  if (key !== lastMinuteKey) {
+    lastMinuteKey = key;
+    const p = localParts(wall);
+    lastMinute = p.hour * 60 + p.minute;
+  }
+  fw.sim_clock(1, wall / 1000, lastMinute);
+}
+
+// ---------------------------------------------------------------- the sensors
+
+// A PIR sensor keeps its output high for a few seconds after it sees somebody.
+const PULSE_MS = 3000;
+const STEP_MS = 600;
+const pending = [];  // { at: engine ms, sensor, high }
+const highCount = [0, 0, 0];
+function pulse(sensor, delayMs) {
+  const at = engineMs() + delayMs;
+  pending.push({ at, sensor, high: true }, { at: at + PULSE_MS, sensor, high: false });
+  pending.sort((a, b) => a.at - b.at);
+}
+function walk(fromBottom) {
+  const steps = fw.sim_steps();
+  pulse(fromBottom ? 0 : 1, 0);
+  pulse(fromBottom ? 1 : 0, steps * STEP_MS);
+}
+
+// Runs the controller for `ms`, stopping at each sensor change and at least every second so
+// the clock it is given keeps up.
+function runFor(ms) {
+  while (ms > 0) {
+    let chunk = Math.min(ms, 1000);
+    if (pending.length) chunk = Math.max(0, Math.min(chunk, pending[0].at - engineMs()));
+    if (chunk > 0) {
+      feedClock();
+      fw.sim_run(chunk);
+      ms -= chunk;
+    }
+    while (pending.length && pending[0].at <= engineMs()) {
+      const { sensor, high } = pending.shift();
+      highCount[sensor] += high ? 1 : -1;
+      fw.sim_pin(sensor, highCount[sensor] > 0 ? 1 : 0);
+    }
+  }
+}
+
+function startController() {
+  const minute = saved.view.minute ?? 1080;
+  const date = saved.view.date ?? today();
+  fw.sim_start();
+  if (stage !== fw) {
+    tellStage();
+    stage.sim_start();
+  }
+  pending.length = 0;
+  highCount.fill(0);
+  for (let i = 0; i < 3; i++) fw.sim_pin(i, 0);
+  wallAtZero = utcOf(date, minute);
+  lastMinuteKey = -1;
+  feedClock();
+}
+
+// ---------------------------------------------------------------- settings panel
+
+const MODES = ['Auto: after sunset only', 'Motion: any time', 'On', 'Off'];
+const GROUPS = [
+  ['Christmas', [
+    ['xmas', 'Christmas looks', 'check'],
+    ['xmasStart', 'From', 'time'],
+    ['xmasSunset', 'From sunset instead', 'check'],
+    ['xmasEnd', 'Until', 'time'],
+    ['xmasEveryS', 'Each look for', 'number', 's'],
+    ['xmasBright', 'Brightness', 'range', '%'],
+  ]],
+  ['Walking', [
+    ['mode', 'Lights', 'select', MODES],
+    ['effect', 'Look', 'select', LOOKS.slice(0, WARM_LOOKS).map((look) => look.name)],
+    ['rotate', 'Another look on each walk', 'check'],
+    ['brightness', 'Brightness', 'range', '%'],
+    ['warmth', 'Warmth (Warm white)', 'range', '%'],
+    ['onStepMs', 'Lighting, per step', 'number', 'ms'],
+    ['offStepMs', 'Going dark, per step', 'number', 'ms'],
+    ['exitDelayMs', 'Wait after the far sensor', 'number', 'ms'],
+    ['idleTimeoutS', 'Dark after no arrival in', 'number', 's'],
+    ['darkLockMs', 'Ignore sensors after going dark', 'number', 'ms'],
+    ['under', 'Sensor under the stairs', 'check'],
+    ['underSteps', 'Steps it lights', 'number'],
+  ]],
+  ['Staircase', [
+    ['steps', 'Steps', 'number', '', true],
+    ['ledsPerStep', 'LEDs per step', 'number', '', true],
+    ['supplyMa', 'Power supply', 'number', 'mA'],
+  ]],
+];
+const controls = {};  // key -> function that shows the current value
+
+function buildSettings() {
+  const root = $('settings');
+  for (const [title, fields] of GROUPS) {
+    const h2 = document.createElement('h2');
+    h2.textContent = title;
+    root.append(h2);
+    for (const [key, label, kind, extra, restarts] of fields) {
+      const info = SETTINGS[key];
+      if (!info) continue;  // a setting this firmware does not have
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('label');
+      name.textContent = label;
+      name.htmlFor = 'set-' + key;
+      row.append(name);
+      let input, output;
+      const commit = (value) => {
+        setSetting(key, value);
+        if (restarts) startController();
+        showAll();
+      };
+      if (kind === 'check') {
+        input = document.createElement('input');
+        input.type = 'checkbox';
+        input.onchange = () => commit(input.checked ? 1 : 0);
+        controls[key] = () => { input.checked = getSetting(key) !== 0; };
+      } else if (kind === 'select') {
+        input = document.createElement('select');
+        extra.forEach((text, i) => input.add(new Option(text, i)));
+        input.onchange = () => commit(Number(input.value));
+        controls[key] = () => { input.value = getSetting(key); };
+      } else if (kind === 'time') {
+        input = document.createElement('input');
+        input.type = 'time';
+        input.onchange = () => {
+          const [h, m] = input.value.split(':').map(Number);
+          if (Number.isFinite(h)) commit(h * 60 + m);
+        };
+        controls[key] = () => { input.value = hhmm(getSetting(key)); };
+      } else if (kind === 'range') {
+        input = document.createElement('input');
+        input.type = 'range';
+        input.min = info.lowest;
+        input.max = info.highest;
+        output = document.createElement('output');
+        input.oninput = () => { commit(Number(input.value)); };
+        controls[key] = () => { input.value = getSetting(key); output.textContent = getSetting(key) + (extra || ''); };
+      } else {
+        input = document.createElement('input');
+        input.type = 'number';
+        input.min = info.lowest;
+        input.max = info.highest;
+        input.onchange = () => { if (input.value !== '') commit(Number(input.value)); };
+        controls[key] = () => { input.value = getSetting(key); };
+        if (extra) {
+          output = document.createElement('output');
+          output.textContent = extra;
+          output.style.width = 'auto';
+        }
+      }
+      input.id = 'set-' + key;
+      row.append(input);
+      if (output) row.append(output);
+      root.append(row);
+    }
+  }
+}
+
+function showAll() {
+  for (const refresh of Object.values(controls)) refresh();
+  $('underButton').disabled = !SETTINGS.under || getSetting('under') === 0;
+}
+
+// ---------------------------------------------------------------- what the page shows
+
+// 'controller': what the controller shows. On the stage: 'look', one look on its own, or 'picks',
+// the picked ones in turn; with every step lit or on a walk.
+let show = 'controller', walking = false;
+const named = (list) => list.filter((entry) => saved.picks.includes(entry.name));
+
+for (const [label, wanted] of [
+  ...SHOW_GROUPS.map((group) => [group, (l) => l.group === group]),
+  ['New versions, every evening', (l) => l.redraws >= 0 && !l.christmas], ['New versions, Christmas', (l) => l.redraws >= 0 && l.christmas],
+  ['Proposed for every evening', (l) => l.proposed && !l.colourful && l.redraws === undefined],
+  ['Proposed for Christmas', (l) => l.proposed && l.christmas && l.redraws === undefined],
+  ['Now, every evening', (l) => !l.proposed && !l.christmas], ['Now, Christmas', (l) => !l.proposed && l.christmas]]) {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  for (const look of LOOKS.filter(wanted)) group.append(new Option(look.name, look.id));
+  if (group.children.length) $('look').append(group);
+}
+for (const e of ENTRANCES) $('entrance').add(new Option(e.name + (e.id ? '' : ' (now)'), e.id));
+const chosenLook = () => LOOKS[Number($('look').value)];
+
+function setShow(mode, walk = walking) {
+  show = mode;
+  if (walk && !walking) restartStage();  // the walk begins at once
+  walking = walk;
+  for (const b of document.querySelectorAll('#showMode button')) b.classList.toggle('on', b.dataset.show === mode);
+  for (const b of document.querySelectorAll('#walkMode button')) b.classList.toggle('on', (b.dataset.walk === '1') === walking);
+  $('lookPick').classList.toggle('hidden', mode !== 'look');
+  $('stageMode').classList.toggle('hidden', mode === 'controller');
+  $('lookNote').textContent = chosenLook().note;
+  $('entranceNote').textContent = ENTRANCES[Number($('entrance').value)].note;
+  Object.assign(saved.view, { show: mode, walking, look: chosenLook().name, entrance: ENTRANCES[Number($('entrance').value)].name });
+  save();
+  showPicks();
+}
+for (const b of document.querySelectorAll('#showMode button')) b.onclick = () => setShow(b.dataset.show);
+for (const b of document.querySelectorAll('#walkMode button')) b.onclick = () => setShow(show, b.dataset.walk === '1');
+$('look').onchange = () => setShow('look');
+$('entrance').onchange = () => { restartStage(); setShow(show, true); };
+const stepLook = (by) => {
+  const ids = [...$('look').options].map((o) => o.value);
+  $('look').value = ids[(ids.indexOf($('look').value) + by + ids.length) % ids.length];
+  setShow('look');
+};
+$('prevLook').onclick = () => stepLook(-1);
+$('nextLook').onclick = () => stepLook(1);
+addEventListener('keydown', (e) => {
+  if (show !== 'look' || screen === 'looks' || e.target.closest?.('input, select, textarea') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'ArrowLeft') stepLook(-1);
+  if (e.key === 'ArrowRight') stepLook(1);
+});
+
+// ---- the picks
+
+function togglePick(name) {
+  saved.picks = saved.picks.includes(name) ? saved.picks.filter((n) => n !== name) : [...saved.picks, name];
+  save();
+  showPicks();
+}
+function heart(button, name) {
+  const picked = saved.picks.includes(name);
+  button.setAttribute('aria-pressed', picked);
+  button.setAttribute('aria-label', (picked ? 'Drop ' : 'Pick ') + name);
+  button.title = picked ? 'In my picks' : 'Add to my picks';
+}
+function showPicks() {
+  const groups = [['Any occasion', named(LOOKS).filter((l) => l.group)], ['Every evening', named(LOOKS).filter((l) => !l.colourful)], ['Christmas', named(LOOKS).filter((l) => l.christmas)],
+    ['Steps come on', named(ENTRANCES)]].filter(([, list]) => list.length);
+  $('picksHint').classList.toggle('hidden', groups.length > 0);
+  $('picksOut').classList.toggle('hidden', groups.length === 0);
+  $('picksList').replaceChildren(...groups.flatMap(([, list]) => list.map((entry) => {
+    const b = document.createElement('button');
+    b.textContent = entry.name + ' ×';
+    b.setAttribute('aria-label', 'Drop ' + entry.name);
+    b.onclick = () => togglePick(entry.name);
+    return b;
+  })));
+  $('picksText').value = groups.map(([title, list]) => `${title}: ${list.map((entry) => entry.name).join(', ')}`).join('\n');
+  heart($('lookHeart'), chosenLook().name);
+  for (const card of cards) heart(card.heart, card.name);
+  document.querySelector('[data-gallery="picks"]').textContent = `My picks (${named(LOOKS).length + named(ENTRANCES).length})`;
+  const none = !named(LOOKS).length;
+  document.querySelector('[data-show="picks"]').disabled = none;
+  if (show === 'picks' && none) setShow('look');
+  if (saved.view.gallery === 'picks') showShelves();
+}
+$('lookHeart').onclick = () => togglePick(chosenLook().name);
+$('picksClear').onclick = () => { saved.picks = []; save(); showPicks(); };
+$('picksCopy').onclick = async () => {
+  $('picksText').select();
+  let copied = false;
+  try { await navigator.clipboard.writeText($('picksText').value); copied = true; } catch { copied = document.execCommand('copy'); }
+  $('picksCopy').textContent = copied ? 'Copied' : 'Press Ctrl+C';
+  setTimeout(() => { $('picksCopy').textContent = 'Copy the list'; }, 2000);
+};
+
+// ---- all looks side by side, each on small stairs of its own
+
+const cards = [];
+function buildGallery() {
+  // The look as it is now, then its new version, for each of them.
+  const withOld = (wanted) => LOOKS.filter((l) => l.redraws >= 0 && wanted(l)).flatMap((l) => [LOOKS[l.redraws], l]);
+  const shelves = [
+    ...SHOW_GROUPS.map((group) => ['new', group, LOOKS.filter((l) => l.group === group)]),
+    ['new', 'For every evening', LOOKS.filter((l) => l.proposed && !l.colourful && l.redraws === undefined)],
+    ['new', 'For Christmas', LOOKS.filter((l) => l.proposed && l.christmas && l.redraws === undefined)],
+    ['new', 'How the steps come on', ENTRANCES, true],
+    ['redrawn', 'Every evening', withOld((l) => !l.christmas)],
+    ['redrawn', 'Christmas', withOld((l) => l.christmas)],
+    ['now', 'Every evening', LOOKS.filter((l) => !l.proposed && !l.christmas)],
+    ['now', 'Christmas', LOOKS.filter((l) => !l.proposed && l.christmas)],
+  ];
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) cards.find((card) => card.box === e.target).visible = e.isIntersecting;
+  }, { root: $('gallery') });
+  for (const [set, title, list, entrances] of shelves) {
+    if (!list.length) continue;
+    const h2 = document.createElement('h2'), shelf = document.createElement('div');
+    h2.textContent = title;
+    shelf.className = set === 'redrawn' ? 'shelf pairs' : 'shelf';
+    let pair = null;
+    for (const entry of list) {
+      const box = document.createElement('div');
+      box.className = 'card';
+      box.innerHTML = '<button class="picture"><canvas></canvas></button><div class="line"><span class="name"></span><button class="heart">♥</button></div><div class="hint"></div>';
+      const card = { box, h2, set, name: entry.name, canvas: box.querySelector('canvas'), heart: box.querySelector('.heart'), visible: false,
+        copy: set === 'redrawn' && entry.redraws === undefined, look: entrances ? entry.look : entry.id, entrance: entrances ? entry.id : -1 };
+      box.querySelector('.name').textContent = entry.name + (entrances && entry.id === 0 ? ' (now)' : '');
+      box.querySelector('.hint').textContent = entry.note;
+      const open = box.querySelector('.picture');
+      open.setAttribute('aria-label', 'Show large: ' + entry.name);
+      open.onclick = () => {
+        $('look').value = card.look;
+        if (entrances) $('entrance').value = entry.id;
+        setShow('look', entrances ? true : $('galleryWalk').checked);
+        setScreen(saved.view.large === '3d' ? '3d' : '2d');
+      };
+      card.heart.onclick = () => togglePick(entry.name);
+      card.pen = card.canvas.getContext('2d');
+      cards.push(card);
+      if (set === 'redrawn') {
+        const tag = document.createElement('span');
+        tag.className = entry.redraws === undefined ? 'tag' : 'tag new';
+        tag.textContent = entry.redraws === undefined ? 'Now' : 'New';
+        box.querySelector('.picture').append(tag);
+        if (entry.redraws === undefined) {
+          pair = document.createElement('div');
+          pair.className = 'pair';
+          shelf.append(pair);
+        }
+        pair.append(box);
+      } else shelf.append(box);
+      seen.observe(box);
+    }
+    $('shelves').append(h2, shelf);
+  }
+}
+function showShelves() {
+  const set = saved.view.gallery ?? 'new';
+  for (const b of document.querySelectorAll('#galleryShow button')) b.classList.toggle('on', b.dataset.gallery === set);
+  for (const card of cards) card.box.classList.toggle('hidden', set === 'picks' ? !saved.picks.includes(card.name) || card.copy : card.set !== set);
+  for (const h2 of $('shelves').querySelectorAll('h2')) h2.classList.toggle('hidden', !cards.some((c) => c.h2 === h2 && !c.box.classList.contains('hidden')));
+}
+for (const b of document.querySelectorAll('#galleryShow button')) {
+  b.onclick = () => { saved.view.gallery = b.dataset.gallery; save(); showShelves(); $('gallery').scrollTop = 0; };
+}
+$('galleryWalk').onchange = () => { if ($('galleryWalk').checked) restartStage(); };
+
+$('date').onchange = () => { if ($('date').value) setWall($('date').value, saved.view.minute ?? 1080); };
+$('time').onchange = () => {
+  const [h, m] = $('time').value.split(':').map(Number);
+  if (Number.isFinite(h)) setWall($('date').value || today(), h * 60 + m);
+};
+for (const b of document.querySelectorAll('[data-at]')) {
+  b.onclick = () => setWall($('date').value || today(), Number(b.dataset.at));
+}
+let speed = 1;
+$('speed').onchange = () => { speed = Number($('speed').value); };
+$('pause').onclick = () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Go on' : 'Pause';
+  $('pause').classList.toggle('on', paused);
+};
+$('walkUp').onclick = () => walk(true);
+$('walkDown').onclick = () => walk(false);
+for (const b of document.querySelectorAll('[data-sensor]')) b.onclick = () => pulse(Number(b.dataset.sensor), 0);
+$('reset').onclick = () => { startController(); };
+$('importApply').onclick = () => {
+  let values;
+  try {
+    const json = JSON.parse($('importText').value);
+    values = json && typeof json.values === 'object' ? json.values : json;
+    if (!values || typeof values !== 'object') throw new Error('no settings in it');
+  } catch (error) {
+    $('importResult').textContent = 'That is not what the controller shows: ' + error.message;
+    return;
+  }
+  const used = Object.keys(values).filter((key) => SETTINGS[key] && Number.isFinite(Number(values[key])));
+  for (const key of used) setSetting(key, Number(values[key]));
+  startController();
+  showAll();
+  $('importResult').textContent = `${used.length} settings taken over.`;
+};
+$('defaults').onclick = () => {
+  for (const [key, info] of Object.entries(SETTINGS)) fw.sim_set(info.index, info.initial);
+  saved.settings = {};
+  save();
+  startController();
+  showAll();
+};
+
+function showClockInputs(force) {
+  if (!force && (document.activeElement === $('time') || document.activeElement === $('date'))) return;
+  const p = localParts(wallMs());
+  $('date').value = `${p.year}-${pad(p.month)}-${pad(p.day)}`;
+  $('time').value = `${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+const PHASES = ['Nobody on the stairs', 'Somebody on the stairs', 'Waiting after the far sensor', 'Going dark step by step'];
+const REASONS = ['Night: movement lights the stairs', 'Day: movement is ignored', 'Waiting for the clock',
+  'No clock: every hour counts as night', 'Motion mode: any time', 'On all the time', 'Switched off',
+  'Christmas hours: every step lit'];
+const where = (end) => (end ? 'last' : 'first');
+function eventText(type, end) {
+  const fired = `Sensor at the ${where(end)} step fired`;
+  switch (type) {
+    case 'started': return fired + ': lights on from there';
+    case 'ignored': return 'Movement ignored: the stairs were resting';
+    case 'after_dark': return 'Movement ignored: the stairs had just gone dark';
+    case 'joined': return fired + ' again: one more arrival expected';
+    case 'both_ends': return fired + ' too soon to be the same person: lights stay on until all is quiet';
+    case 'arrived': return fired + ': walker arrived';
+    case 'arrived_again': return fired + ' again: the wait starts over';
+    case 'came_back': return fired + ' during the wait: lights stay on';
+    case 'noted': return fired + ': nothing changes';
+    case 'going_dark': return `Going dark, starting at the ${where(end)} step`;
+    case 'timed_out': return 'No movement for a while: fading out';
+    case 'under_lit': return 'Sensor under the stairs fired: the top steps light up';
+    case 'under_dark': return 'Nobody under the stairs any more: the top steps go dark';
+    case 'christmas_began': return 'Christmas hours began: all steps lit, the looks change in turn';
+    case 'christmas_ended': return 'Christmas hours are over';
+  }
+  return type || 'An event the simulator has no words for yet (simulator/sim.cpp)';
+}
+
+let lastEventsKey = '';
+function showStatus() {
+  const p = localParts(wallMs());
+  const running = paused ? ' · paused' : speed > 1 ? ` · ${speed}×` : '';
+  const look = LOOKS[fw.sim_effect()], ma = fw.sim_current_ma();
+  if (show === 'controller') {
+    const lit = fw.sim_christmas() || fw.sim_phase() !== 0;
+    $('hudTime').textContent = `${pad(p.hour)}:${pad(p.minute)}:${pad(p.second)}`;
+    $('hudLook').textContent = lit ? look.name + (look.christmas ? ' ✦' : '') : '';
+    $('hudInfo').textContent = `${(ma / 1000).toFixed(2)} A from the supply` + (fw.sim_power_limited() ? ', dimmed to fit it' : '') + running;
+  } else {
+    const shown = LOOKS[onStage().next], entrance = ENTRANCES[Number($('entrance').value)];
+    $('hudTime').textContent = shown.name;
+    $('hudLook').textContent = (shown.group ?? (shown.christmas ? 'Christmas' : 'Every evening') + (shown.redraws >= 0 ? ' · new version' : '')) + (walking && entrance.id ? ' · ' + entrance.name : '');
+    $('hudInfo').textContent = `${(stageMa / 1000).toFixed(2)} A from the supply` + running;
+  }
+  const start = fw.sim_christmas_start();
+  const rows = [
+    ['Stairs', PHASES[fw.sim_phase()] ?? ''],
+    ['Movement', REASONS[fw.sim_reason()] ?? ''],
+    ['Sun', fw.sim_sun_down() ? 'down' : 'up'],
+    ['Christmas', SETTINGS.xmas && getSetting('xmas')
+      ? (fw.sim_christmas() ? 'now' : 'not now') + (start >= 0 ? `, ${hhmm(start)} to ${hhmm(getSetting('xmasEnd'))}` : '')
+      : 'off'],
+    ['Look', look.name],
+    ['Current', `${Math.round(ma)} mA of ${getSetting('supplyMa')} mA`],
+  ];
+  $('status').replaceChildren(...rows.flatMap(([k, v]) => [Object.assign(document.createElement('span'), { textContent: k }),
+    Object.assign(document.createElement('span'), { textContent: v })]));
+  for (let i = 0; i < 3; i++) {
+    $('dot' + i).classList.toggle('high', highCount[i] > 0);
+    $('dot' + i).classList.toggle('active', highCount[i] === 0 && fw.sim_sensor_active(i) === 1);
+  }
+  const count = fw.sim_event_count();
+  const key = count + ':' + (count ? fw.sim_event_at(0) : 0);
+  if (key !== lastEventsKey) {
+    lastEventsKey = key;
+    const rowsOut = [];
+    for (let i = 0; i < Math.min(count, 8); i++) {
+      const at = localParts(wallAtZero + fw.sim_event_at(i));
+      const row = document.createElement('div');
+      const time = document.createElement('time');
+      time.textContent = `${pad(at.hour)}:${pad(at.minute)}:${pad(at.second)}`;
+      row.append(time, eventText(cString(fw.sim_event_name(fw.sim_event_type(i))), fw.sim_event_end(i)));
+      rowsOut.push(row);
+    }
+    $('events').replaceChildren(...rowsOut);
+  }
+  showClockInputs(false);
+}
+
+// ---------------------------------------------------------------- the staircase and its light
+
+// In metres. Steps rise along +z; x runs across the steps, LED 0 at x = 0, which is on the
+// right for somebody going up. Each strip lies in a profile under the nose of its step.
+const RISE = 0.17, GOING = 0.28, LANDING = 1.2;
+const NOSE_OUT = 0.03;   // how far each step's nose reaches over the riser below it
+const NOSE_T = 0.04;     // how thick the nose is
+const STRIP_H = 0.008;   // the profile with the strip
+const STRIP_D = 0.016;
+const STRIP_Y = RISE - NOSE_T - STRIP_H;  // the strip above the step below it
+const STRIP_Z = NOSE_OUT / 2;             // and in front of its riser
+const BOUNCE = 11;       // light the lit steps throw back into the room
+const AMBIENT = [0.010, 0.011, 0.015];  // the house at night, nearly dark
+const MATERIALS = {
+  oak: [0.62, 0.47, 0.32], walnut: [0.30, 0.20, 0.13], concrete: [0.42, 0.42, 0.40], white: [0.80, 0.79, 0.77],
+};
+
+const view = {
+  exposure: saved.view.exposure ?? 0, material: saved.view.material ?? 'oak', width: saved.view.width ?? 100,
+};
+let screen = 'looks';  // what is shown: 'looks' (all of them), '2d' or '3d'
+// Exposure: the brightness the controller has from the start, on Christmas evenings and on
+// others, comes out well on a screen. An eye gets used to it in much the same way.
+const lightScale = (colourful) => 0.012 * Math.pow(2, view.exposure) *
+  (colourful ? 25 / SETTINGS.xmasBright.initial : 12 / SETTINGS.brightness.initial);
+let mainScale = 0;  // of the large picture: it glides when the controller goes from one to the other
+const albedo = () => MATERIALS[view.material] || MATERIALS.oak;
+
+// The light every strip throws on its riser and on the step below, which no other strip
+// reaches: a small picture for each step, its rows going down the riser (closer together
+// near the strip) and then out over the step, which only the 3D view shows. The large picture
+// has one of these, all the small ones share a coarser one.
+const RISER_ROWS = 14, TREAD_ROWS = 8, ROWS = RISER_ROWS + TREAD_ROWS;
+const newLight = (riserRows, finest) => ({ riserRows, finest, steps: 0, perStep: 0, width: 0, rows: 0, across: 0, version: 0 });
+const lit = newLight(RISER_ROWS, 72), small = newLight(5, 40);
+
+function shapeLight(light, steps, perStep, width, rows) {
+  const across = Math.min(light.finest, perStep * 2), riserRows = light.riserRows;
+  Object.assign(light, { steps, perStep, width, rows, across, leds: new Uint8Array(steps * perStep * 3),
+    weights: new Float32Array(rows * across * perStep), spans: new Uint16Array(rows * across * 2),
+    data: new Float32Array(steps * rows * across * 4), total: new Float32Array(32 * 3) });
+  let at = 0;
+  for (let row = 0; row < rows; row++) {
+    const riser = row < riserRows;
+    const v = riser ? (row + 0.5) / riserRows : (row - riserRows + 0.5) / TREAD_ROWS;
+    const down = riser ? STRIP_Y * v * v : STRIP_Y;
+    const out = riser ? STRIP_Z : (GOING + NOSE_OUT) * v - STRIP_Z;
+    // Close to the strip only the nearest LEDs count: further than this, less than 0.5 % each.
+    const reach = 3.7 * Math.sqrt(down * down + out * out) / width * perStep + 1;
+    for (let a = 0; a < across; a++) {
+      const middle = (a + 0.5) / across * perStep - 0.5;
+      const from = Math.max(0, Math.floor(middle - reach)), to = Math.min(perStep, Math.ceil(middle + reach) + 1);
+      light.spans.set([from, to], (row * across + a) * 2);
+      for (let i = from; i < to; i++) {
+        const dx = (middle - i) / perStep * width;
+        const r2 = dx * dx + down * down + out * out;
+        // Strength falls with the angle at the strip, the angle at the surface and the distance.
+        light.weights[at++] = down * (riser ? STRIP_Z : down) / (r2 * r2);
+      }
+    }
+  }
+}
+
+// The light the lit steps throw back, as if each were one soft lamp in the middle.
+function bounceOn(light, y, z, ny, nz, out) {
+  out[0] = out[1] = out[2] = 0;
+  for (let j = 0; j < light.steps; j++) {
+    const dy = (j + 0.5) * RISE - y, dz = j * GOING - 0.1 - z, r2 = dy * dy + dz * dz;
+    const k = BOUNCE * (0.35 + 0.65 * Math.max(0, (ny * dy + nz * dz) / Math.sqrt(r2 + 1e-6))) / (0.2 + r2);
+    for (let c = 0; c < 3; c++) out[c] += light.total[j * 3 + c] * k;
+  }
+}
+
+// `leds`: the colours of the LEDs, three bytes each.
+function updateLight(light, leds, rows) {
+  const steps = fw.sim_steps(), perStep = Math.round(fw.sim_leds() / steps), width = view.width / 100;
+  let changed = false;
+  if (light.steps !== steps || light.perStep !== perStep || light.width !== width || light.rows !== rows) {
+    shapeLight(light, steps, perStep, width, rows);
+    changed = true;
+  }
+  for (let i = 0; i < leds.length && !changed; i++) changed = leds[i] !== light.leds[i];
+  if (!changed) return;
+  light.leds.set(leds);
+  light.version++;
+  const { weights, spans, data, across, total, riserRows } = light, bounce = [0, 0, 0];
+  total.fill(0);
+  for (let s = 0, i = 0; s < steps; s++) {
+    for (let k = 0; k < perStep; k++) for (let c = 0; c < 3; c++) total[s * 3 + c] += leds[i++] / 255 / 36;
+  }
+  let to = 0;
+  for (let s = 0; s < steps; s++) {
+    const first = s * perStep * 3;
+    const dark = !total[s * 3] && !total[s * 3 + 1] && !total[s * 3 + 2];
+    let w = 0, span = 0;
+    for (let row = 0; row < rows; row++) {
+      if (row < riserRows) bounceOn(light, s * RISE + STRIP_Y * (1 - ((row + 0.5) / riserRows) ** 2), s * GOING, 0, -1, bounce);
+      else bounceOn(light, s * RISE, s * GOING - (GOING + NOSE_OUT) * (row - riserRows + 0.5) / TREAD_ROWS, 1, 0, bounce);
+      for (let a = 0; a < across; a++, to += 4) {
+        let r = 0, g = 0, b = 0;
+        if (!dark) {
+          for (let p = first + spans[span++] * 3, end = first + spans[span++] * 3; p < end; p += 3) {
+            const k = weights[w++];
+            r += leds[p] * k; g += leds[p + 1] * k; b += leds[p + 2] * k;
+          }
+        }
+        data[to] = r / 255 + bounce[0]; data[to + 1] = g / 255 + bounce[1]; data[to + 2] = b / 255 + bounce[2]; data[to + 3] = 1;
+      }
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 2D: from the front, on a plain canvas
+
+// Brightness to screen value, the same curve as in 3D (ACES, then gamma), from a table.
+const TONES = Uint8ClampedArray.from({ length: 4096 }, (_, i) => {
+  const x = (i / 1024) ** 2;
+  return 255 * Math.pow(Math.min(1, x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14)), 1 / 2.2);
+});
+const tone = (x) => TONES[Math.min(4095, Math.sqrt(x) * 1024) | 0];
+
+const flat = $('flat'), pen = flat.getContext('2d');
+
+// A small canvas with one pixel for each value, to be drawn larger. LED 0 is on the right, as
+// in 3D, so every row is turned round.
+function pixels(light, name, wide, high, color) {
+  let p = light[name];
+  if (!p || p.canvas.width !== wide || p.canvas.height !== high) {
+    const canvas = document.createElement('canvas');
+    canvas.width = wide;
+    canvas.height = high;
+    const pen = canvas.getContext('2d');
+    p = light[name] = { canvas, pen, image: pen.createImageData(wide, high) };
+  }
+  const out = p.image.data;
+  for (let y = 0, from = 0; y < high; y++) {
+    for (let x = wide - 1; x >= 0; x--, from++) {
+      const to = (y * wide + x) * 4;
+      for (let c = 0; c < 3; c++) out[to + c] = color(from, c);
+      out[to + 3] = 255;
+    }
+  }
+  p.pen.putImageData(p.image, 0, 0);
+  return p.canvas;
+}
+
+// The stairs from the front, true to scale: `metre` pixels for a metre, their middle at `middle`,
+// standing on `floor`. `dots`: every LED on its own, for a picture large enough to see them.
+function paintFront(pen, light, middle, floor, metre, scale, dots) {
+  const { steps, perStep, across, rows, riserRows, data, leds, width } = light, wood = albedo();
+  const band = RISE * metre, wide = width * metre, nose = band * 0.2, left = middle - wide / 2, pitch = wide / perStep;
+  const riser = pixels(light, 'riser', across, steps * rows, (i, c) => tone(wood[c] * (data[i * 4 + c] * scale + 1.5 * AMBIENT[c])));
+  const strip = dots ? null : pixels(light, 'strip', perStep, steps, (i, c) => tone(leds[i * 3 + c] / 255 * scale * 500));
+  const bounce = [0, 0, 0];
+  pen.imageSmoothingEnabled = true;
+  for (let s = 0; s < steps; s++) {
+    const y = floor - band * (s + 1);
+    pen.drawImage(riser, 0, s * rows, across, riserRows, left, y + nose, wide, band - nose);
+    if (strip) pen.drawImage(strip, 0, s, perStep, 1, left, y + nose, wide, Math.max(1, band * 0.1));
+    for (let i = 0; dots && i < perStep; i++) {
+      const at = (s * perStep + i) * 3;
+      if (!(leds[at] | leds[at + 1] | leds[at + 2])) continue;
+      const [r, g, b] = [0, 1, 2].map((c) => tone(leds[at + c] / 255 * scale * 750));
+      pen.fillStyle = `rgb(${r},${g},${b})`;
+      pen.beginPath();
+      pen.arc(left + wide - (i + 0.5) * pitch, y + nose + band * 0.1, Math.min(pitch * 0.36, band * 0.09), 0, 7);
+      pen.fill();
+    }
+    // The nose reaches out over the riser, a little wider than it.
+    bounceOn(light, (s + 1) * RISE, s * GOING - NOSE_OUT, 0, -1, bounce);
+    const front = (shade) => `rgb(${wood.map((k, c) => tone(shade * k * (bounce[c] * scale + 2.5 * AMBIENT[c]))).join()})`;
+    const lip = band * 0.08;
+    pen.fillStyle = front(0.8);
+    pen.fillRect(left - lip, y, wide + 2 * lip, nose);
+    pen.fillStyle = front(2);
+    pen.fillRect(left - lip, y, wide + 2 * lip, Math.max(1, nose * 0.18));
+  }
+}
+
+const backdrop = '#08090a';
+function fitCanvas(canvas, pen, most = 2) {
+  const ratio = Math.min(window.devicePixelRatio || 1, most), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (canvas.width !== Math.round(w * ratio) || canvas.height !== Math.round(h * ratio)) {
+    canvas.width = Math.round(w * ratio);
+    canvas.height = Math.round(h * ratio);
+  }
+  pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+  pen.fillStyle = backdrop;
+  pen.fillRect(0, 0, w, h);
+  return [w, h];
+}
+
+function draw2d() {
+  const [w, h] = fitCanvas(flat, pen);
+  const { steps, width } = lit, tall = steps * RISE, side = 40;
+  // The help line is below. The texts in the upper corners need room of their own only where
+  // the stairs would reach them.
+  const metreFor = (top) => Math.min((h - top - 36) / tall, (w - 2 * side) / width);
+  let top = 20, metre = metreFor(top);
+  if ((w - width * metre) / 2 < 230) metre = metreFor(top = 96);
+  const floor = top + (h - top - 36 + tall * metre) / 2, band = RISE * metre, left = (w - width * metre) / 2;
+  paintFront(pen, lit, w / 2, floor, metre, mainScale, true);
+  pen.font = '11px system-ui, sans-serif';
+  pen.textAlign = 'right';
+  pen.textBaseline = 'middle';
+  const person = show !== 'controller' && walking ? stage.sim_stage_person() : -1;
+  for (let s = 0; s < steps; s++) {
+    const y = floor - band * (s + 0.45);
+    pen.fillStyle = '#6d747c';
+    if (band >= 12 || s === 0 || s === steps - 1) pen.fillText(s + 1, left - band * 0.08 - 8, y);
+    if (s === person) {  // where somebody walks
+      pen.fillStyle = '#c9ced4';
+      pen.beginPath();
+      pen.arc(left + width * metre + 14, y, 4, 0, 7);
+      pen.fill();
+    }
+  }
+}
+
+// ---------------------------------------------------------------- 3D: WebGL 2
+
+// The steps are an ordinary mesh. The light on them comes from the picture above; the light
+// on the walls and the floor is worked out in a small picture of its own ("the room"), whose
+// shadows change only with the shape of the stairs and are kept. So what a frame costs hardly
+// depends on the size of the window or on the camera.
+
+const num = (x) => x.toFixed(5);
+const CHARTS = `
+precision highp float;
+precision highp int;
+uniform int uSteps;
+uniform float uWidth;
+const float H = ${num(RISE)}, D = ${num(GOING)};
+const float NOSE_OUT = ${num(NOSE_OUT)}, NOSE_T = ${num(NOSE_T)}, STRIP_H = ${num(STRIP_H)};
+const float CEILING = 7.0, LEFT = -8.0, FRONT = -12.0;
+// The room's picture: the wall in the lower part, the floor and the back wall above it.
+const vec2 WALL_AT = vec2(0.0), FLOOR_AT = vec2(0.0, 128.0), BACK_AT = vec2(96.0, 128.0);
+const vec2 FLOOR_SIZE = vec2(96.0, 128.0), BACK_SIZE = vec2(64.0, 64.0);
+const float WALL_ROWS = 128.0;
+float topZ() { return float(uSteps) * D + ${num(LANDING)}; }
+vec2 wallSize() { return vec2(84.0 + float(uSteps) * 20.0, WALL_ROWS); }
+// Closely spaced around 0, wider further away.
+float squeeze(float t) { return sign(t) * sqrt(abs(t)); }
+float widen(float t) { return t * abs(t); }
+// Along the wall: 20 columns a step, fewer before the stairs and on the landing.
+float wallColumn(float z) {
+  float end = float(uSteps) * D, k = float(uSteps) * 20.0;
+  if (z < -2.0) return (z - FRONT) * 1.2;
+  if (z < -0.3) return 12.0 + (z + 2.0) / 1.7 * 40.0;
+  if (z < end) return 52.0 + (z + 0.3) / (end + 0.3) * k;
+  return 52.0 + k + (z - end) / (topZ() - end) * 32.0;
+}
+float wallZ(float u) {
+  float end = float(uSteps) * D, k = float(uSteps) * 20.0;
+  if (u < 12.0) return FRONT + u / 1.2;
+  if (u < 52.0) return -2.0 + (u - 12.0) / 40.0 * 1.7;
+  if (u < 52.0 + k) return -0.3 + (u - 52.0) / k * (end + 0.3);
+  return end + (u - 52.0 - k) / 32.0 * (topZ() - end);
+}
+// Up the wall: from the line of the stairs, closely spaced near it.
+float wallFoot(float z) { return clamp(z * H / D, 0.0, float(uSteps) * H); }
+float sideColumn(float x) { return (squeeze(x) - squeeze(LEFT)) / (squeeze(uWidth) - squeeze(LEFT)); }
+float sideX(float u) { return widen(mix(squeeze(LEFT), squeeze(uWidth), u)); }
+`;
+
+const FULL_VS = `#version 300 es
+in vec2 aPos;
+void main() { gl_Position = vec4(aPos, 0.0, 1.0); }`;
+
+// The place in the room a pixel of its picture stands for.
+const PLACES = `
+bool place(vec2 at, out vec3 P, out vec3 n) {
+  if (at.y < WALL_ROWS) {
+    if (at.x >= wallSize().x) return false;
+    float z = wallZ(at.x), v = at.y / WALL_ROWS;
+    P = vec3(uWidth, wallFoot(z) + v * v * CEILING, z); n = vec3(-1, 0, 0);
+    return true;
+  }
+  if (at.x < BACK_AT.x) {
+    vec2 q = (at - FLOOR_AT) / FLOOR_SIZE;
+    P = vec3(sideX(q.x), 0.0, widen(mix(squeeze(FRONT), squeeze(topZ()), q.y))); n = vec3(0, 1, 0);
+    return true;
+  }
+  vec2 q = (at - BACK_AT) / BACK_SIZE;
+  if (q.x >= 1.0 || q.y >= 1.0) return false;
+  P = vec3(sideX(q.x), q.y * CEILING, topZ()); n = vec3(0, 0, -1);
+  return true;
+}
+float stripY(int j) { return float(j + 1) * H - NOSE_T - STRIP_H; }
+float stripZ(int j) { return float(j) * D - NOSE_OUT * 0.5; }
+`;
+
+// How much of four points along one strip each place sees past the steps.
+const SHADOW_FS = `#version 300 es
+${CHARTS}${PLACES}
+uniform int uStrip;
+out vec4 outColor;
+bool blocked(vec3 L, vec3 P) {
+  vec3 d = P - L;
+  if (abs(d.z) > 1e-5) {
+    int i0 = max(0, int(ceil(min(L.z, P.z) / D)));
+    int i1 = min(uSteps - 1, int(floor((max(L.z, P.z) + NOSE_OUT) / D)));
+    for (int i = i0; i <= i1; ++i) {
+      float top = float(i + 1) * H, zr = float(i) * D;
+      float t = (zr - L.z) / d.z;
+      vec3 q = L + d * t;
+      if (t > 1e-3 && t < 0.999 && q.x > 0.0 && q.x < uWidth && q.y < top - 1e-3) return true;  // a riser
+      t = (zr - NOSE_OUT - L.z) / d.z;
+      q = L + d * t;
+      if (t > 1e-3 && t < 0.999 && q.x > 0.0 && q.x < uWidth && q.y < top && q.y > top - NOSE_T - STRIP_H) return true;  // a nose
+    }
+  }
+  if (abs(d.x) > 1e-5) {  // out through the open side of the stairs
+    float t = -L.x / d.x;
+    vec3 q = L + d * t;
+    if (t > 1e-3 && t < 0.999 && q.z > 0.0 && q.z < topZ() && q.y < float(min(uSteps - 1, int(q.z / D)) + 1) * H) return true;
+  }
+  return false;
+}
+void main() {
+  vec4 seen = vec4(0.0);
+  for (int k = 0; k < 4; ++k) {  // four places in each pixel, for soft edges
+    vec3 P, n;
+    if (!place(gl_FragCoord.xy + vec2(float(k & 1), float(k >> 1)) * 0.5 - 0.25, P, n)) break;
+    if (P.y >= stripY(uStrip) - 1e-4) continue;
+    for (int q = 0; q < 4; ++q) {
+      if (!blocked(vec3((float(q) + 0.5) * 0.25 * uWidth, stripY(uStrip), stripZ(uStrip)), P + n * 1e-3)) seen[q] += 0.25;
+    }
+  }
+  outColor = seen;
+}`;
+
+const BOUNCE_GLSL = `
+uniform vec3 uStepLight[32];  // the light of each step's LEDs together
+vec3 bounceAt(vec3 P, vec3 n) {
+  vec3 sum = vec3(0);
+  for (int j = 0; j < uSteps; ++j) {
+    vec3 d = vec3(0.5 * uWidth, (float(j) + 0.5) * H, float(j) * D - 0.1) - P;
+    float r2 = dot(d, d);
+    sum += uStepLight[j] * ((0.35 + 0.65 * max(0.0, dot(n, d) * inversesqrt(r2 + 1e-6))) / (0.2 + r2));
+  }
+  return sum * ${num(BOUNCE)};
+}`;
+
+// The light on the walls and the floor: each LED shines downwards, its strength falling with
+// the angle and the square of the distance. Far from a strip, six lamps stand for its LEDs.
+const ROOM_FS = `#version 300 es
+${CHARTS}
+precision highp sampler2DArray;
+${PLACES}${BOUNCE_GLSL}
+uniform sampler2D uLedTex;
+uniform sampler2D uGroupTex;
+uniform sampler2DArray uShadows;
+uniform int uLeds;
+out vec4 outColor;
+void main() {
+  vec3 P, n;
+  if (!place(gl_FragCoord.xy, P, n)) { outColor = vec4(0.0); return; }
+  vec3 E = vec3(0.0);
+  for (int j = 0; j < uSteps; ++j) {
+    vec4 seen = texelFetch(uShadows, ivec3(gl_FragCoord.xy, j), 0);
+    if (seen == vec4(0.0)) continue;
+    float ys = stripY(j), zs = stripZ(j);
+    float drop = ys - P.y;
+    if (drop <= 0.0) continue;
+    float dx = max(max(-P.x, P.x - uWidth), 0.0);
+    bool far = length(vec3(dx, drop, zs - P.z)) > 0.5;
+    int count = far ? 6 : min(uLeds, 48);
+    vec3 sum = vec3(0.0);
+    for (int s = 0; s < count; ++s) {
+      float u = (float(s) + 0.5) / float(count);
+      vec3 d = vec3(u * uWidth, ys, zs) - P;
+      float r2 = dot(d, d) + 1e-4;
+      float f = clamp(u * 4.0 - 0.5, 0.0, 2.999);
+      int i = int(f);
+      vec3 c = far ? texelFetch(uGroupTex, ivec2(s, j), 0).rgb
+                   : textureLod(uLedTex, vec2(u, (float(j) + 0.5) / float(uSteps)), 0.0).rgb;
+      sum += c * (drop * max(0.0, dot(n, d)) / (r2 * r2) * mix(seen[i], seen[i + 1], f - float(i)));
+    }
+    E += sum * (float(uLeds) / float(count));
+  }
+  outColor = vec4(E + bounceAt(P, n), 1.0);
+}`;
+
+// What a surface of the mesh is.
+const RISER = 0, TREAD = 1, PLAIN = 2, STRIP = 3, PROFILE = 4, FLOOR = 5, WALL = 6, BACK = 7;
+
+const MESH_VS = `#version 300 es
+${CHARTS}${BOUNCE_GLSL}
+in vec3 aPos;
+in vec3 aNormal;
+in vec2 aWhat;  // the kind of surface, and the step
+uniform vec3 uCamPos;
+uniform mat3 uCam;
+uniform float uAspect;
+centroid out vec3 vP;
+centroid out vec3 vBounce;
+flat out ivec2 vWhat;
+void main() {
+  vP = aPos;
+  vWhat = ivec2(aWhat + 0.5);
+  vBounce = vWhat.x == ${PLAIN} || vWhat.x == ${PROFILE} ? bounceAt(aPos, aNormal) : vec3(0.0);
+  vec3 p = (aPos - uCamPos) * uCam;  // the camera's axes are the columns
+  const float NEAR = 0.02, FAR = 40.0, FOCAL = 1.6;
+  gl_Position = vec4(p.x * FOCAL / uAspect, p.y * FOCAL, (p.z * (FAR + NEAR) - 2.0 * FAR * NEAR) / (FAR - NEAR), p.z);
+}`;
+
+const MESH_FS = `#version 300 es
+${CHARTS}
+centroid in vec3 vP;
+centroid in vec3 vBounce;
+flat in ivec2 vWhat;
+uniform sampler2D uLedTex;
+uniform sampler2D uStepTex;
+uniform sampler2D uRoomTex;
+uniform float uLight;
+uniform vec3 uStepAlbedo;
+out vec4 outColor;
+const float RISER_ROWS = ${num(RISER_ROWS)}, TREAD_ROWS = ${num(TREAD_ROWS)};
+vec3 onStep(float strip, float row) {
+  return texture(uStepTex, vec2(vP.x / uWidth, (strip * (RISER_ROWS + TREAD_ROWS) + row) / (float(uSteps) * (RISER_ROWS + TREAD_ROWS)))).rgb;
+}
+vec3 inRoom(vec2 corner, vec2 size, vec2 at) {
+  return texture(uRoomTex, (corner + clamp(at, vec2(0.5), size - 0.5)) / vec2(textureSize(uRoomTex, 0))).rgb;
+}
+void main() {
+  int kind = vWhat.x;
+  float step = float(vWhat.y);
+  vec3 light = vBounce, albedo = uStepAlbedo;
+  if (kind == ${STRIP}) {  // the strip seen through its diffuser
+    vec3 c = texture(uLedTex, vec2(vP.x / uWidth, (step + 0.5) / float(uSteps))).rgb;
+    c *= uLight * 1500.0;
+    // Held back a little, or a strip thinner than a pixel would break into flickering dashes.
+    outColor = vec4(c / (1.0 + max(c.r, max(c.g, c.b)) / 5.0) + 0.02, 1.0);
+    return;
+  }
+  if (kind == ${RISER}) {
+    float down = clamp((step * H + ${num(STRIP_Y)} - vP.y) / ${num(STRIP_Y)}, 0.0, 1.0);
+    light = onStep(step, clamp(sqrt(down) * RISER_ROWS, 0.5, RISER_ROWS - 0.5));
+  } else if (kind == ${TREAD}) {
+    float away = (step * D - vP.z) / (D + NOSE_OUT);
+    light = onStep(step, RISER_ROWS + clamp(away * TREAD_ROWS, 0.5, TREAD_ROWS - 0.5));
+  } else if (kind == ${PROFILE}) {
+    albedo = vec3(0.5);
+  } else if (kind == ${FLOOR}) {
+    albedo = vec3(0.36, 0.33, 0.30);
+    float v = (squeeze(vP.z) - squeeze(FRONT)) / (squeeze(topZ()) - squeeze(FRONT));
+    light = inRoom(FLOOR_AT, FLOOR_SIZE, vec2(sideColumn(vP.x), v) * FLOOR_SIZE);
+  } else if (kind == ${WALL}) {
+    albedo = vec3(0.78, 0.77, 0.75);
+    float up = sqrt(clamp((vP.y - wallFoot(vP.z)) / CEILING, 0.0, 1.0));
+    light = inRoom(WALL_AT, wallSize(), vec2(wallColumn(vP.z), up * WALL_ROWS));
+  } else if (kind == ${BACK}) {
+    albedo = vec3(0.78, 0.77, 0.75);
+    light = inRoom(BACK_AT, BACK_SIZE, vec2(sideColumn(vP.x), vP.y / CEILING) * BACK_SIZE);
+  }
+  outColor = vec4(albedo * (light * uLight + vec3(${AMBIENT.map(num).join()})), 1.0);
+}`;
+
+const BRIGHT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+out vec4 outColor;
+void main() {
+  // Four reads between pixels cover the 4 x 4 this one stands for, so small lights do not flicker.
+  vec2 uv = gl_FragCoord.xy / uRes, o = 0.25 / uRes;
+  vec3 c = 0.25 * (texture(uTex, uv + o).rgb + texture(uTex, uv - o).rgb
+    + texture(uTex, uv + vec2(o.x, -o.y)).rgb + texture(uTex, uv + vec2(-o.x, o.y)).rgb);
+  outColor = vec4(max(c - vec3(0.6), vec3(0.0)), 1.0);
+}`;
+
+const BLUR_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform vec2 uDir;
+out vec4 outColor;
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec2 o = uDir / uRes;
+  vec3 c = texture(uTex, uv).rgb * 0.227;
+  c += (texture(uTex, uv + o * 1.38).rgb + texture(uTex, uv - o * 1.38).rgb) * 0.316;
+  c += (texture(uTex, uv + o * 3.23).rgb + texture(uTex, uv - o * 3.23).rgb) * 0.070;
+  outColor = vec4(c, 1.0);
+}`;
+
+const FINAL_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uScene;
+uniform sampler2D uBloom;
+uniform vec2 uRes;
+out vec4 outColor;
+vec3 aces(vec3 x) { return clamp(x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  vec3 c = texture(uScene, uv).rgb + texture(uBloom, uv).rgb * 0.35;
+  vec3 s = pow(aces(c), vec3(1.0 / 2.2));
+  float noise = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+  outColor = vec4(s + noise / 255.0, 1.0);
+}`;
+
+// The staircase as triangles: x, y, z, normal, kind, step for each corner.
+function buildMesh(steps, width) {
+  const out = [];
+  // A rectangle from `p` along `u` and `v`, cut into nu x nv parts.
+  const quad = (p, u, v, n, kind, step, nu = 1, nv = 1) => {
+    const corner = (i, j) => out.push(...p.map((c, k) => c + u[k] * i / nu + v[k] * j / nv), ...n, kind, step);
+    for (let i = 0; i < nu; i++) {
+      for (let j = 0; j < nv; j++) {
+        corner(i, j); corner(i + 1, j); corner(i + 1, j + 1);
+        corner(i, j); corner(i + 1, j + 1); corner(i, j + 1);
+      }
+    }
+  };
+  const topZ = steps * GOING + LANDING;
+  for (let j = 0; j < steps; j++) {
+    const foot = j * RISE, top = foot + RISE, z = j * GOING, last = j === steps - 1;
+    const end = last ? topZ : z + GOING, tip = z - NOSE_OUT, under = top - NOSE_T, strip = under - STRIP_H;
+    const near = z - STRIP_Z - STRIP_D / 2;
+    quad([0, foot, z], [width, 0, 0], [0, RISE, 0], [0, 0, -1], RISER, j);
+    // The strip that lights the top of a step is the next one's.
+    quad([0, top, tip], [width, 0, 0], [0, 0, end - tip], [0, 1, 0], last ? PLAIN : TREAD, j + 1, last ? 8 : 1, last ? 10 : 1);
+    quad([0, under, tip], [width, 0, 0], [0, NOSE_T, 0], [0, 0, -1], PLAIN, j, 8);
+    quad([0, under, tip], [width, 0, 0], [0, 0, NOSE_OUT], [0, -1, 0], PLAIN, j, 8);
+    quad([0, 0, z], [0, 0, end - z], [0, top, 0], [-1, 0, 0], PLAIN, j, last ? 8 : 2, 4 + j);
+    quad([0, under, tip], [0, 0, NOSE_OUT], [0, NOSE_T, 0], [-1, 0, 0], PLAIN, j);
+    quad([0, strip, near], [width, 0, 0], [0, 0, STRIP_D], [0, -1, 0], STRIP, j);
+    quad([0, strip, near], [width, 0, 0], [0, STRIP_H, 0], [0, 0, -1], PROFILE, j, 8);
+    quad([0, strip, near], [0, 0, STRIP_D], [0, STRIP_H, 0], [-1, 0, 0], PROFILE, j);
+  }
+  quad([-8, 0, -12], [8 + width, 0, 0], [0, 0, 12], [0, 1, 0], FLOOR, 0);
+  quad([-8, 0, 0], [8, 0, 0], [0, 0, topZ], [0, 1, 0], FLOOR, 0);
+  quad([width, 0, -12], [0, 0, 12 + topZ], [0, 7, 0], [-1, 0, 0], WALL, 0);
+  quad([-8, 0, topZ], [8 + width, 0, 0], [0, 7, 0], [0, 0, -1], BACK, 0);
+  return new Float32Array(out);
+}
+
+const canvas = $('stairs');
+let renderScale = 1;  // lowered when the graphics card cannot keep up
+
+// Sets WebGL up and returns the function that draws a frame. Throws where that cannot work.
+function start3d() {
+  const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false });
+  if (!gl) throw new Error('This browser has no WebGL 2, which the 3D view needs.');
+  if (gl.isContextLost()) throw new Error('The graphics card is not ready for the 3D view. Try again in a moment.');
+  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
+    throw new Error('This graphics card cannot draw the 3D view.');
+  }
+
+  const ATTRIBUTES = ['aPos', 'aNormal', 'aWhat'];
+  const program = (vs, fs) => {
+    const p = gl.createProgram();
+    const shaders = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, source]) => {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(p, shader);
+      return shader;
+    });
+    ATTRIBUTES.forEach((name, i) => gl.bindAttribLocation(p, i, name));
+    gl.linkProgram(p);
+    return { p, shaders, u: {} };
+  };
+  // All are handed over first and asked about afterwards, so the driver can compile them together.
+  const programs = {
+    shadow: program(FULL_VS, SHADOW_FS), room: program(FULL_VS, ROOM_FS), mesh: program(MESH_VS, MESH_FS),
+    bright: program(FULL_VS, BRIGHT_FS), blur: program(FULL_VS, BLUR_FS), final: program(FULL_VS, FINAL_FS),
+  };
+  for (const prog of Object.values(programs)) {
+    if (!gl.getProgramParameter(prog.p, gl.LINK_STATUS)) {
+      throw new Error('3D shader: ' + (prog.shaders.map((s) => gl.getShaderInfoLog(s)).join(' ') || gl.getProgramInfoLog(prog.p)));
+    }
+    for (let i = 0; i < gl.getProgramParameter(prog.p, gl.ACTIVE_UNIFORMS); i++) {
+      const name = gl.getActiveUniform(prog.p, i).name;
+      prog.u[name] = gl.getUniformLocation(prog.p, name);
+    }
+  }
+
+  const vertices = (sizes) => {
+    const array = gl.createVertexArray(), buffer = gl.createBuffer();
+    gl.bindVertexArray(array);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    const stride = sizes.reduce((a, b) => a + b) * 4;
+    let offset = 0;
+    sizes.forEach((size, i) => {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, size, gl.FLOAT, false, stride, offset);
+      offset += size * 4;
+    });
+    return { array, buffer, count: 0 };
+  };
+  const full = vertices([2]);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const mesh = vertices([3, 3, 2]);
+
+  const texture = (filter, kind = gl.TEXTURE_2D) => {
+    const t = gl.createTexture();
+    gl.bindTexture(kind, t);
+    gl.texParameteri(kind, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(kind, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(kind, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(kind, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  };
+  const ledTex = texture(gl.LINEAR), groupTex = texture(gl.NEAREST), stepTex = texture(gl.LINEAR);
+  const target = (width, height) => {
+    const tex = texture(gl.LINEAR);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA16F, width, height);
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return { tex, fb, width, height };
+  };
+  const freeTarget = (t) => { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); };
+  const samples = Math.min(4, ...(gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES) || [0]).slice(0, 1));
+  // The mesh is drawn with several samples a pixel, for smooth edges, and then copied to a texture.
+  const meshTarget = (width, height) => {
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    const buffers = [[gl.RGBA16F, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([format, use]) => {
+      const buffer = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, width, height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, use, gl.RENDERBUFFER, buffer);
+      return buffer;
+    });
+    return { fb, buffers, width, height };
+  };
+
+  const pass = (prog, out, setup, shape = full) => {
+    gl.useProgram(prog.p);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
+    const w = out ? out.width : canvas.width, h = out ? out.height : canvas.height;
+    gl.viewport(0, 0, w, h);
+    if (prog.u.uRes) gl.uniform2f(prog.u.uRes, w, h);
+    if (prog.u.uSteps) gl.uniform1i(prog.u.uSteps, lit.steps);
+    if (prog.u.uWidth) gl.uniform1f(prog.u.uWidth, lit.width);
+    if (prog.u['uStepLight[0]']) gl.uniform3fv(prog.u['uStepLight[0]'], lit.total);
+    setup(prog.u);
+    gl.bindVertexArray(shape.array);
+    gl.drawArrays(gl.TRIANGLES, 0, shape.count || 3);
+  };
+  const bindTex = (unit, tex, location, kind = gl.TEXTURE_2D) => {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(kind, tex);
+    gl.uniform1i(location, unit);
+  };
+
+  let targets = null;
+  const resize = () => {
+    const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * renderScale;
+    let w = Math.max(1, Math.round(canvas.clientWidth * ratio));
+    let h = Math.max(1, Math.round(canvas.clientHeight * ratio));
+    const k = Math.min(1, Math.sqrt(2.5e6 / (w * h)));  // no more pixels than a large screen shows well
+    w = Math.max(1, Math.round(w * k));
+    h = Math.max(1, Math.round(h * k));
+    if (canvas.width === w && canvas.height === h && targets) return;
+    canvas.width = w;
+    canvas.height = h;
+    if (targets) {
+      for (const t of [targets.scene, targets.a, targets.b]) freeTarget(t);
+      targets.mesh.buffers.forEach((b) => gl.deleteRenderbuffer(b));
+      gl.deleteFramebuffer(targets.mesh.fb);
+    }
+    const qw = Math.max(1, Math.round(w / 4)), qh = Math.max(1, Math.round(h / 4));
+    targets = { mesh: meshTarget(w, h), scene: target(w, h), a: target(qw, qh), b: target(qw, qh) };
+  };
+
+  // The mesh and the shadows, for the present shape of the stairs.
+  let shapeKey = '', room = null, shadows = null;
+  const reshape = () => {
+    const key = lit.steps + ' ' + lit.width;
+    if (key === shapeKey) return false;
+    shapeKey = key;
+    const data = buildMesh(lit.steps, lit.width);
+    mesh.count = data.length / 8;
+    gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    if (room) freeTarget(room);
+    if (shadows) gl.deleteTexture(shadows);
+    const width = Math.max(160, 84 + lit.steps * 20), height = 256;  // as CHARTS lays it out
+    room = target(width, height);
+    shadows = texture(gl.NEAREST, gl.TEXTURE_2D_ARRAY);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, width, height, lit.steps);
+    const fb = gl.createFramebuffer();
+    for (let j = 0; j < lit.steps; j++) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, shadows, 0, j);
+      pass(programs.shadow, { fb, width, height }, (u) => gl.uniform1i(u.uStrip, j));
+    }
+    gl.deleteFramebuffer(fb);
+    return true;
+  };
+
+  const GROUP_COUNT = 6;
+  let groups = new Float32Array(0), shown = -1;
+  const upload = () => {
+    const { steps, perStep, leds, across, data } = lit;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, ledTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB8, perStep, steps, 0, gl.RGB, gl.UNSIGNED_BYTE, leds);
+    gl.bindTexture(gl.TEXTURE_2D, stepTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, across, steps * ROWS, 0, gl.RGBA, gl.FLOAT, data);
+    // The average colour of each sixth of every step, for light from far away.
+    if (groups.length !== GROUP_COUNT * steps * 4) groups = new Float32Array(GROUP_COUNT * steps * 4);
+    for (let s = 0; s < steps; s++) {
+      for (let g = 0; g < GROUP_COUNT; g++) {
+        const from = Math.floor(g * perStep / GROUP_COUNT), to = Math.max(from + 1, Math.floor((g + 1) * perStep / GROUP_COUNT));
+        for (let c = 0; c < 3; c++) {
+          let sum = 0;
+          for (let i = from; i < to; i++) sum += leds[(s * perStep + i) * 3 + c];
+          groups[(s * GROUP_COUNT + g) * 4 + c] = sum / (255 * (to - from));
+        }
+      }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, groupTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, GROUP_COUNT, steps, 0, gl.RGBA, gl.FLOAT, groups);
+  };
+
+  return () => {
+    if (gl.isContextLost()) return;
+    resize();
+    const reshaped = reshape();
+    if (reshaped || shown !== lit.version) {
+      shown = lit.version;
+      upload();
+      pass(programs.room, room, (u) => {
+        gl.uniform1i(u.uLeds, lit.perStep);
+        bindTex(0, ledTex, u.uLedTex);
+        bindTex(1, groupTex, u.uGroupTex);
+        bindTex(2, shadows, u.uShadows, gl.TEXTURE_2D_ARRAY);
+      });
+    }
+    const cam = cameraMatrix(lit.steps, lit.width);
+    const { width, height } = targets.scene;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, targets.mesh.fb);
+    gl.enable(gl.DEPTH_TEST);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    pass(programs.mesh, targets.mesh, (u) => {
+      gl.uniform3fv(u.uCamPos, cam.pos);
+      gl.uniformMatrix3fv(u.uCam, false, cam.m);
+      gl.uniform1f(u.uAspect, width / height);
+      gl.uniform1f(u.uLight, mainScale);
+      gl.uniform3fv(u.uStepAlbedo, albedo());
+      bindTex(0, ledTex, u.uLedTex);
+      bindTex(1, stepTex, u.uStepTex);
+      bindTex(2, room.tex, u.uRoomTex);
+    }, mesh);
+    gl.disable(gl.DEPTH_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, targets.mesh.fb);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, targets.scene.fb);
+    gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    pass(programs.bright, targets.a, (u) => bindTex(0, targets.scene.tex, u.uTex));
+    for (let i = 0; i < 2; i++) {
+      pass(programs.blur, targets.b, (u) => { bindTex(0, targets.a.tex, u.uTex); gl.uniform2f(u.uDir, 1 + i, 0); });
+      pass(programs.blur, targets.a, (u) => { bindTex(0, targets.b.tex, u.uTex); gl.uniform2f(u.uDir, 0, 1 + i); });
+    }
+    pass(programs.final, null, (u) => { bindTex(0, targets.scene.tex, u.uScene); bindTex(1, targets.a.tex, u.uBloom); });
+  };
+}
+
+// On a slow graphics card the 3D picture gets fewer pixels. It never goes back up by itself:
+// going up and down again is worse to look at than a slightly softer picture.
+let slowFrames = 0;
+function adaptResolution(frameMs) {
+  slowFrames = frameMs > 40 ? slowFrames + 1 : Math.max(0, slowFrames - 2);
+  if (slowFrames > 20 && renderScale > 0.5) {
+    renderScale = Math.max(0.5, renderScale * 0.8);
+    slowFrames = 0;
+  }
+}
+
+// ---- the camera turns round a point in the middle of the stairs
+
+const CAMERAS = {
+  front: { yaw: 0.42, pitch: 0.05, distance: 3.7 },
+  side: { yaw: 1.3, pitch: 0.1, distance: 4.6 },
+  top: { yaw: 0.3, pitch: 0.8, distance: 4.0 },
+};
+const camera = { ...CAMERAS.front, ...(saved.view.camera || {}) };
+function setCamera(c) {
+  camera.yaw = Math.min(1.5, Math.max(-0.25, c.yaw));
+  camera.pitch = Math.min(1.3, Math.max(-0.45, c.pitch));
+  camera.distance = Math.min(12, Math.max(1.2, c.distance));
+  saved.view.camera = { yaw: camera.yaw, pitch: camera.pitch, distance: camera.distance };
+  save();
+}
+for (const b of document.querySelectorAll('[data-camera]')) b.onclick = () => setCamera(CAMERAS[b.dataset.camera]);
+// One finger or the mouse turns round the stairs; two fingers pinch to come closer.
+const pointers = new Map();
+const spread = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+canvas.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', (e) => {
+  const was = pointers.get(e.pointerId);
+  if (!was) return;
+  if (pointers.size === 2) {
+    const before = spread();
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (before > 0) setCamera({ ...camera, distance: camera.distance * before / Math.max(1, spread()) });
+    return;
+  }
+  setCamera({ ...camera, yaw: camera.yaw + (e.clientX - was.x) * 0.006, pitch: camera.pitch + (e.clientY - was.y) * 0.005 });
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, (e) => pointers.delete(e.pointerId));
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  setCamera({ ...camera, distance: camera.distance * Math.exp(e.deltaY * 0.001) });
+}, { passive: false });
+
+$('exposure').value = view.exposure;
+$('material').value = view.material;
+$('width').value = view.width;
+const showView = () => {
+  $('exposureOut').textContent = (view.exposure > 0 ? '+' : '') + Number(view.exposure).toFixed(1);
+  $('widthOut').textContent = view.width + ' cm';
+};
+$('exposure').oninput = () => { view.exposure = Number($('exposure').value); saved.view.exposure = view.exposure; save(); showView(); };
+$('material').onchange = () => { view.material = $('material').value; saved.view.material = view.material; save(); };
+$('width').oninput = () => { view.width = Number($('width').value); saved.view.width = view.width; save(); showView(); };
+showView();
+
+function cameraMatrix(steps, width) {
+  const target = [width / 2, steps * RISE * 0.42, steps * GOING * 0.42];
+  const cp = Math.cos(camera.pitch);
+  const pos = [
+    target[0] - Math.sin(camera.yaw) * cp * camera.distance,
+    target[1] + Math.sin(camera.pitch) * camera.distance,
+    target[2] - Math.cos(camera.yaw) * cp * camera.distance,
+  ];
+  pos[1] = Math.max(0.15, pos[1]);
+  pos[0] = Math.min(width - 0.05, pos[0]);
+  const sub = (a, b) => a.map((v, i) => v - b[i]);
+  const norm = (a) => { const l = Math.hypot(...a); return a.map((v) => v / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const f = norm(sub(target, pos));
+  const r = norm(cross(f, [0, 1, 0]));
+  const u = cross(r, f);
+  return { pos, m: [...r, ...u, ...f] };
+}
+
+// ---------------------------------------------------------------- all looks, 2D or 3D
+
+let draw3d = null;  // set up the first time 3D is chosen
+function setScreen(wanted) {
+  let problem = '';
+  if (wanted === '3d') {
+    try {
+      draw3d ??= start3d();
+    } catch (error) {
+      problem = error.message;
+      wanted = '2d';
+    }
+  }
+  screen = document.body.dataset.screen = wanted;
+  slowFrames = 0;
+  mainScale = 0;
+  for (const b of document.querySelectorAll('#screens button')) {
+    b.classList.toggle('on', b.dataset.screenIs === screen);
+    b.setAttribute('aria-pressed', b.dataset.screenIs === screen);
+  }
+  $('help').textContent = problem || (screen === '3d' ? 'Drag to look around, scroll or pinch to come closer' : 'From the front, to scale');
+  if (!problem) {
+    saved.view.screen = screen;
+    if (screen !== 'looks') saved.view.large = screen;
+    save();
+  }
+}
+for (const b of document.querySelectorAll('#screens button')) b.onclick = () => setScreen(b.dataset.screenIs);
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();  // so the browser gives it back
+  draw3d = null;
+  if (screen !== '3d') return;
+  setScreen('2d');
+  $('help').textContent = 'The graphics card dropped the 3D view. Choose 3D to try again.';
+});
+
+// What the stage shows now: `look` blending into `next`. Picks take turns: with every step lit
+// the Christmas ones, like in the Christmas hours, and on walks the others, one for each walk.
+// Looks for any occasion take part in both.
+const BLEND_MS = 3000;  // as config.h
+function onStage() {
+  let list = show === 'picks' ? named(LOOKS) : [];
+  const fitting = list.filter((look) => look.group || look.christmas !== walking);
+  if (fitting.length) list = fitting;
+  if (!list.length) return { look: chosenLook().id, next: chosenLook().id, blend: 1 };
+  if (walking) {
+    const { id } = list[stage.sim_stage_walks() % list.length];
+    return { look: id, next: id, blend: 1 };
+  }
+  const every = getSetting('xmasEveryS') * 1000, turn = Math.floor(stage.sim_stage_now() / every), at = (n) => list[(n + list.length) % list.length].id;
+  return { look: at(turn - 1), next: at(turn), blend: Math.min(1, (stage.sim_stage_now() % every) / BLEND_MS) };
+}
+
+const ledsAt = (pointer, from = fw) => new Uint8Array(from.memory.buffer, pointer, fw.sim_leds() * 3);
+
+// How far each LED has come on now: the stage's plain warm white the way the steps come on,
+// compared with every step lit. Worked out once for each moment and way.
+const gains = { key: '', values: [] };
+function restartStage() {
+  stage.sim_stage_restart();
+  gains.key = '';  // the stage's clock stands still over a restart
+  lastPerson = -1;
+}
+function stageGains(entrance, loop) {
+  const key = [stage.sim_stage_now(), entrance, loop, fw.sim_leds()].join();
+  if (gains.key === key) return gains.values;
+  stage.sim_stage_draw(0, 0, 1, -1, 0);
+  const full = ledsAt(stage.sim_stage_picture(), stage).slice();
+  stage.sim_stage_draw(0, 0, 1, entrance, loop);
+  const now = ledsAt(stage.sim_stage_picture(), stage);
+  gains.key = key;
+  return gains.values = Float32Array.from({ length: fw.sim_leds() }, (_, i) => Math.min(1, now[i * 3] / Math.max(1, full[i * 3])));
+}
+
+// One look on the stage. Returns the LEDs' colours and leaves the current in stageMa.
+let stageMa = 0, heading = 1, lastPerson = -1;
+function stageLook(id, entrance, loop) {
+  const { from, at, colourful } = LOOKS[id];
+  if (from === stage) {
+    stage.sim_stage_draw(at, at, 1, entrance, loop);
+    stageMa = stage.sim_stage_current_ma();
+    return ledsAt(stage.sim_stage_picture(), stage);
+  }
+  const values = entrance < 0 ? null : stageGains(entrance, loop);
+  const to = new Float32Array(shows.memory.buffer, shows.show_gains(), fw.sim_leds());
+  if (values) to.set(values); else to.fill(1);
+  // Which way the walker goes, seen when they set out: then every step is still dark.
+  const person = entrance < 0 ? -1 : stage.sim_stage_person();
+  if (entrance < 0) heading = 1;
+  else if (person >= 0 && lastPerson < 0) heading = person * 2 < fw.sim_steps() ? 1 : -1;
+  lastPerson = person;
+  stageMa = shows.show_draw(at, stage.sim_stage_now() / 1000, fw.sim_steps(), Math.round(fw.sim_leds() / fw.sim_steps()),
+    getSetting(colourful ? 'xmasBright' : 'brightness'), getSetting('supplyMa'), heading, entrance < 0 ? 0 : stage.sim_stage_walks(), getSetting('warmth'));
+  return ledsAt(shows.show_picture(), shows);
+}
+function stagePicture(look, next, blend, entrance, loop) {
+  if (look === next || blend >= 1) return stageLook(next, entrance, loop);
+  const before = stageLook(look, entrance, loop).slice(), beforeMa = stageMa, after = stageLook(next, entrance, loop);
+  stageMa = beforeMa + (stageMa - beforeMa) * blend;
+  return before.map((v, i) => Math.round(v + (after[i] - v) * blend));
+}
+
+function draw(elapsed = 0) {
+  let picture = ledsAt(fw.sim_picture()), colourful = fw.sim_christmas() === 1;
+  if (show !== 'controller') {
+    const { look, next, blend } = onStage();
+    picture = stagePicture(look, next, blend, walking ? Number($('entrance').value) : -1, 0);
+    colourful = LOOKS[next].colourful;
+  }
+  const wanted = lightScale(colourful);
+  mainScale = mainScale ? mainScale + (wanted - mainScale) * (1 - Math.exp(-elapsed / 700)) : wanted;
+  updateLight(lit, picture, screen === '3d' ? ROWS : RISER_ROWS);
+  if (screen === '3d') draw3d(); else draw2d();
+}
+
+// The small pictures take turns, as many as fit into a few milliseconds, so the page stays quick
+// on a slow computer too.
+let nextCard = 0;
+function drawGallery() {
+  const shown = cards.filter((card) => card.visible && !card.box.classList.contains('hidden')), until = performance.now() + 14;
+  const walk = $('galleryWalk').checked;
+  $('shelves').style.setProperty('--shape', `${view.width + 12} / ${fw.sim_steps() * RISE * 100 + 12}`);
+  for (let n = 0; n < shown.length && performance.now() < until; n++) {
+    const card = shown[nextCard++ % shown.length];
+    const picture = card.entrance >= 0 ? stageLook(card.look, card.entrance, 1) : stageLook(card.look, walk ? 0 : -1, 0);
+    updateLight(small, picture, small.riserRows);
+    const [w, h] = fitCanvas(card.canvas, card.pen, 1.5), metre = w / (small.width + 0.12);
+    paintFront(card.pen, small, w / 2, h - 0.06 * metre, metre, lightScale(LOOKS[card.look].colourful), false);
+  }
+}
+
+// ---------------------------------------------------------------- start
+
+buildSettings();
+showAll();
+buildGallery();
+showShelves();
+// What was chosen last time; the first in the list on the first visit.
+for (const [id, list] of [['look', LOOKS], ['entrance', ENTRANCES]]) {
+  const before = list.find((entry) => entry.name === saved.view[id]);
+  if (before) $(id).value = before.id;
+}
+startController();
+setShow(['look', 'picks'].includes(saved.view.show) ? saved.view.show : 'controller', saved.view.walking === true);
+showClockInputs(true);
+setScreen(['2d', '3d'].includes(saved.view.screen) ? saved.view.screen : 'looks');
+
+let last = performance.now(), carry = 0, lastStatus = 0;
+function frame(now) {
+  const elapsed = Math.min(250, now - last);
+  last = now;
+  if (screen === '3d' && !document.hidden) adaptResolution(elapsed);
+  if (!paused) {
+    carry += elapsed * speed;
+    const ms = Math.floor(carry);
+    carry -= ms;
+    runFor(ms);
+    if (screen !== 'looks') stage.sim_stage_run(ms);
+  }
+  if (screen === 'looks') stage.sim_stage_run(Math.round(elapsed));  // the clock's speed is not for the overview
+  if (screen === 'looks') drawGallery(); else draw(elapsed);
+  if (now - lastStatus > 200) {
+    lastStatus = now;
+    showStatus();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+window.simulator = { fw, stage, shows, LOOKS, ENTRANCES, cards, walk, pulse, setWall, setCamera, startController, setShow, setScreen, draw, stageMa: () => stageMa, restartStage, get renderScale() { return renderScale; } };  // for the browser console
+</script>
+</body>
+</html>

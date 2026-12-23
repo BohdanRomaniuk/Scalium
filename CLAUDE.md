@@ -14,13 +14,19 @@ overview is `README.md`; everything about the firmware is in `src/Scalium/README
   - `include/config.h` — which end is the top, current per LED, fade times, names.
   - `extra_script.py` — part of the PlatformIO build: the version from `version.txt`, and the
     full flash image (`firmware/Scalium_<version>_full.bin`, written at `0x0`).
+  - `simulator/` — the engine in a browser: `sim.cpp` drives `lib/stairs` like `main.cpp` does
+    and is compiled to WebAssembly with Zig; `index.html` plays the sensors and the clock and
+    draws the stairs in 2D (a plain canvas, the default) or 3D (WebGL 2). `build.py --simulator`
+    puts both into one page, `firmware/Scalium_<version>_simulator.html`. `shows.cpp` and
+    `redrawn.cpp` have looks that are only proposed. More of those, and the stage that shows a
+    look on its own, come from `engine.wasm`, built before (see `simulator/README.md`).
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
   submodule.
 - `docs/` — logo and README pictures.
 - `version.txt` — the firmware version, the only place it is written.
-- `.github/workflows/` — `check.yml` runs the tests and the build for every pull request;
-  `release.yml` publishes release `v<version>` with both `.bin` files, only when started by
-  hand: pushing the tag `v<version>`, or **Run workflow** on the Actions page.
+- `.github/workflows/` — `check.yml` runs the tests, the build and the simulator build for
+  every pull request; `release.yml` publishes release `v<version>` with both `.bin` files, only
+  when started by hand: pushing the tag `v<version>`, or **Run workflow** on the Actions page.
 
 ## Commands
 
@@ -31,6 +37,7 @@ python build.py --test                 # PC tests, then the ESP32 build -> firmw
 python build.py --ota scalium.local    # install over Wi-Fi (run it on its own, not together with --test)
 python build.py --upload --port COM5   # install over USB
 python build.py --monitor              # the controller's USB log
+python build.py --simulator            # only the simulator page -> firmware/Scalium_<version>_simulator.html
 .venv/Scripts/python.exe -m platformio test -e native   # tests only
 ```
 

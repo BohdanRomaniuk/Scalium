@@ -1,0 +1,2 @@
+# The compiler for the simulator: Zig, which brings Clang and a C library for WebAssembly.
+ziglang==0.17.1

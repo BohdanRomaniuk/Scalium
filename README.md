@@ -106,6 +106,19 @@ twelve patterns adapted from the SmartChristmasTree sketch in
 slowed down and made seamless for stairs. Each tile above is the whole staircase, one row per
 step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
 
+### Simulator
+
+<p align="center">
+  <img src="docs/simulator.jpg" alt="The simulator showing the Party look: on the left in 2D, every LED on fourteen steps seen from the front; on the right in 3D, the light falling on the steps and the wall">
+</p>
+
+The firmware's own engine, compiled to WebAssembly, in a browser: the staircase, a clock, people
+walking up and down and every setting. It opens in 2D, with every LED seen from the front; the
+**2D / 3D** switch turns it into a staircase to look around, with the light each strip throws on
+the step below it and on the wall. Walks, the Christmas hours and every look behave as on the
+controller. `python build.py --simulator` makes it, one page that opens from disk. See
+[Simulator](src/Scalium/README.md#simulator).
+
 ## Hardware
 
 | Part | |
@@ -158,7 +171,7 @@ the USB log, the API and troubleshooting.
 
 | Folder | |
 |---|---|
-| [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build. |
+| [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build, the simulator. |
 | [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
 | [`docs/`](docs) | The logo and the pictures in this README. |
 | [`version.txt`](version.txt) | The firmware version, the one place it is written. |
@@ -176,14 +189,15 @@ set up a new device from scratch.
 cd src/Scalium
 python build.py --test                 # the tests, about 20 s, no hardware needed
 python build.py --monitor              # what the controller reports over USB
+python build.py --simulator            # the engine and its looks in a browser, without the stairs
 ```
 
 Every input of the build is pinned (PlatformIO and its packages in `requirements.txt`, the
 compiler, SDK and libraries in `platformio.ini`), so a build next year gives the same
 firmware.
 
-The version is written once, in [`version.txt`](version.txt). GitHub Actions run the tests and
-the build for every pull request ([`check.yml`](.github/workflows/check.yml)). A release with
+The version is written once, in [`version.txt`](version.txt). GitHub Actions run the tests, the
+build and the simulator build for every pull request ([`check.yml`](.github/workflows/check.yml)). A release with
 both firmware files is published by hand, by pushing the tag `v<version>`
 ([`release.yml`](.github/workflows/release.yml)).
 

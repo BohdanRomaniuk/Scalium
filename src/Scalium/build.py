@@ -8,11 +8,14 @@
     python build.py --ota 192.168.1.50        then install over Wi-Fi on a controller running Scalium
     python build.py --over-wled 192.168.1.50  then install over Wi-Fi on a controller running WLED
     python build.py --monitor                 then show what the controller reports over USB
+    python build.py --simulator               only the simulator: a page that runs the engine in a browser
 
 The build is reproducible because every input is pinned: PlatformIO and its Python
-packages by requirements.txt, the compiler, SDK and libraries by platformio.ini.
+packages by requirements.txt, the compiler, SDK and libraries by platformio.ini, the
+simulator's compiler by simulator/requirements.txt.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -30,6 +33,7 @@ VENV = HERE / ".venv"  # private PlatformIO install, safe to delete
 PYTHON = VENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 BUILT = HERE / ".pio" / "build" / "esp32"
 VERSION_FILE = HERE.parent.parent / "version.txt"  # the firmware version, one place for it
+SIMULATOR = HERE / "simulator"
 
 
 def run(*command, **kwargs):
@@ -124,6 +128,54 @@ def install_over_wled(host, firmware):
     )
 
 
+def build_simulator(env):
+    """Compile the engine (lib/stairs) to WebAssembly and put it into the simulator page.
+
+    The result is one HTML file with nothing to download: it opens from disk in any browser
+    with WebGL 2.
+    """
+    run(PYTHON, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
+        "-r", SIMULATOR / "requirements.txt", env=env)
+    work = HERE / ".pio" / "simulator"
+    work.mkdir(parents=True, exist_ok=True)
+    zig_env = dict(env, ZIG_GLOBAL_CACHE_DIR=str(work / "zig-cache"), ZIG_LOCAL_CACHE_DIR=str(work / "zig-local"))
+    stairs = HERE / "lib" / "stairs" / "src"
+    zig = [PYTHON, "-m", "ziglang", "c++", "-std=gnu++17", "-O2", "-I", stairs, "-I", HERE / "include"]
+
+    looks = [SIMULATOR / "shows.cpp", SIMULATOR / "redrawn.cpp"]
+    # The proposed looks follow the same rules as the firmware's: checked on this computer.
+    check = work / ("shows_check.exe" if os.name == "nt" else "shows_check")
+    run(*zig, "-pthread", SIMULATOR / "shows_check.cpp", *looks, stairs / "stairs" / "noise.cpp", "-o", check, env=zig_env)
+    run(check)
+
+    def compile_wasm(name, *sources):
+        wasm = work / f"{name}.wasm"
+        run(*zig, "-target", "wasm32-wasi", "-mexec-model=reactor", "-fno-exceptions", "-fno-rtti", "-fvisibility=hidden",
+            f'-DSCALIUM_VERSION="{version()}"', *sources, *sorted((stairs / "stairs").glob("*.cpp")),
+            "-Wl,--export-dynamic", "-Wl,--gc-sections", "-Wl,--strip-debug", "-o", wasm, env=zig_env)
+        return wasm
+
+    engine = compile_wasm("scalium", SIMULATOR / "sim.cpp")
+    shows = compile_wasm("shows", SIMULATOR / "shows_sim.cpp", *looks)
+    # The page's stage and the looks proposed first are in an engine built before, because their
+    # sources are not in the repository yet (simulator/README.md). Without that file the page
+    # looks for them in the engine just compiled.
+    stage = SIMULATOR / "engine.wasm"
+
+    page = (SIMULATOR / "index.html").read_text(encoding="utf-8")
+    for placeholder, value in (("/*FIRMWARE*/", base64.b64encode(engine.read_bytes()).decode("ascii")),
+                               ("/*STAGE*/", base64.b64encode(stage.read_bytes()).decode("ascii") if stage.exists() else ""),
+                               ("/*SHOWS*/", base64.b64encode(shows.read_bytes()).decode("ascii")),
+                               ("/*VERSION*/", version())):
+        if page.count(placeholder) != 1:
+            sys.exit(f"simulator/index.html: expected {placeholder} once")
+        page = page.replace(placeholder, value)
+    out = HERE / "firmware" / f"Scalium_{version()}_simulator.html"
+    out.parent.mkdir(exist_ok=True)
+    out.write_text(page, encoding="utf-8", newline="\n")
+    print(f"\nSimulator: {out} ({out.stat().st_size:,} bytes), open it in a browser")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Build, test and install the Scalium firmware.")
     parser.add_argument("--test", action="store_true", help="run the tests on this computer before building")
@@ -133,6 +185,8 @@ def main():
     parser.add_argument("--over-wled", metavar="ADDRESS", help="install over Wi-Fi on a controller running WLED")
     parser.add_argument("--monitor", action="store_true",
                         help="show what the controller reports over USB: sensors and decisions (Ctrl+C ends it)")
+    parser.add_argument("--simulator", action="store_true",
+                        help="build only the simulator, a page that runs the engine and its looks in a browser")
     args = parser.parse_args()
 
     env = os.environ.copy()
@@ -143,6 +197,10 @@ def main():
         trust_windows_certificates(env)
     run(PYTHON, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
         "-r", HERE / "requirements.txt", env=env)
+
+    if args.simulator:
+        build_simulator(env)
+        return
 
     pio = [PYTHON, "-m", "platformio"]
     if args.test:

@@ -126,6 +126,10 @@ sunset instead (the time in the page header; the night shifts do not move it), a
 counts. 44 looks take turns, each shown for *Next look every* (20 s, so a round takes about
 15 minutes) and blending into the next over 3 seconds. Every fifth look is a Christmas picture.
 
+*Previous look* and *Next look* change the look at once, to try them all on the stairs. The one
+chosen stays for its full time; raise *Next look every* to watch it for longer. The buttons work
+only while the Christmas looks are shown, so during the hours.
+
 Christmas pictures, each as large as the whole staircase:
 
 | Look | |
@@ -557,6 +561,7 @@ calls (`src/web.cpp` lists them all):
 | `GET /api/settings` | All settings with their allowed ranges. |
 | `POST /api/settings` | Change settings: `key=value` pairs, keys as in `settings.h`. |
 | `POST /api/trigger` | `end=first`, `end=last` or `end=under`: act as if that sensor had fired. |
+| `POST /api/look` | `show=next` or `show=previous`: another Christmas look, during the Christmas hours. |
 | `POST /update` | New firmware, as a file upload in the field `firmware`. |
 
 Requests that change something need the header `X-Requested-With: scalium`. From PowerShell:

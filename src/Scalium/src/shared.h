@@ -37,6 +37,10 @@ class Shared {
   // order of stairs::SensorId (first step, last step, under the stairs).
   std::atomic<bool> simulate[stairs::kSensorCount] = {{false}, {false}, {false}};
 
+  // Christmas looks to move on by, or back if negative: one for each press of a button on the
+  // web page.
+  std::atomic<int32_t> christmasStep{0};
+
  private:
   SemaphoreHandle_t lock_ = nullptr;
   stairs::Settings settings_;

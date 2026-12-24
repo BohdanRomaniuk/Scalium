@@ -89,9 +89,10 @@ const char* effectName(EffectId id);
 // often as the redder ones. `chance` is any number that differs from one walk to the next.
 EffectId nextLook(EffectId current, uint32_t chance);
 
-// The Christmas look that follows `current`, in the order of EffectId, round and round.
-// Anything that is not a Christmas look is followed by the first one.
-EffectId nextChristmasLook(EffectId current);
+// The Christmas look that follows `current`, in the order of EffectId, round and round: `by`
+// places on, or back if negative. Anything that is not a Christmas look is followed by the
+// first one.
+EffectId nextChristmasLook(EffectId current, int32_t by = 1);
 
 // The effect clock runs in seconds and starts again from zero after this many seconds.
 // Every effect is built so that the restart is invisible, see effects.cpp.

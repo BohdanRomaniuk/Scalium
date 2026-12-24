@@ -105,7 +105,8 @@ not a plain walk is described in [How it decides](src/Scalium/README.md#how-it-d
 twelve patterns adapted from the SmartChristmasTree sketch in
 [Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree),
 slowed down and made seamless for stairs. Each tile above is the whole staircase, one row per
-step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
+step. *Previous look* and *Next look* on the page step through them. See
+[Christmas mode](src/Scalium/README.md#christmas-mode).
 
 ### Simulator
 

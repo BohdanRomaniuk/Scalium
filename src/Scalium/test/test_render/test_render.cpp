@@ -250,6 +250,16 @@ void test_christmas_looks_come_in_turn() {
   }
   TEST_ASSERT_EQUAL(int(kEffectCount) - 1, int(look));
   TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(nextChristmasLook(look)));  // and round again
+
+  // Back, and several at a time, round either end.
+  for (uint8_t e = kWarmLookCount; e < kEffectCount; ++e) {
+    TEST_ASSERT_EQUAL(e, int(nextChristmasLook(nextChristmasLook(EffectId(e)), -1)));
+    TEST_ASSERT_EQUAL(e, int(nextChristmasLook(EffectId(e), kChristmasLookCount)));
+    TEST_ASSERT_EQUAL(e, int(nextChristmasLook(EffectId(e), -3 * kChristmasLookCount)));
+  }
+  TEST_ASSERT_EQUAL(int(look), int(nextChristmasLook(kFirstChristmasLook, -1)));
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook) + 2, int(nextChristmasLook(look, 3)));
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(nextChristmasLook(EffectId::Lava, -1)));
   for (uint8_t e = 0; e < kWarmLookCount; ++e) TEST_ASSERT_FALSE(isChristmasLook(EffectId(e)));
 }
 

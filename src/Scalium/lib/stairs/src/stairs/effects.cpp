@@ -167,9 +167,11 @@ EffectId nextLook(EffectId current, uint32_t chance) {
   return current;
 }
 
-EffectId nextChristmasLook(EffectId current) {
-  if (!isChristmasLook(current) || uint8_t(current) + 1 >= kEffectCount) return kFirstChristmasLook;
-  return EffectId(uint8_t(current) + 1);
+EffectId nextChristmasLook(EffectId current, int32_t by) {
+  if (!isChristmasLook(current)) return kFirstChristmasLook;
+  constexpr int32_t kCount = kChristmasLookCount;
+  const int32_t place = (int32_t(current) - kWarmLookCount + by) % kCount;
+  return EffectId(kWarmLookCount + (place < 0 ? place + kCount : place));
 }
 
 const char* effectName(EffectId id) {

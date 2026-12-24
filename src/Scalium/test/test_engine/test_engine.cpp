@@ -66,6 +66,8 @@ class Rig {
   void pulseUnder(uint32_t atMs, uint32_t lengthMs) { pulses_.push_back({SensorId::Under, atMs, atMs + lengthMs}); }
   void test(End end) { (end == End::First ? testFirst_ : testLast_) = true; }
   void testUnder() { testUnder_ = true; }
+  // The buttons for the next Christmas look (1) and the one before (-1).
+  void stepLook(int32_t by) { christmasStep_ += by; }
 
   void runUntil(uint32_t untilMs) {
     while (nowMs_ < untilMs) step();
@@ -127,6 +129,8 @@ class Rig {
     input.testLast = testLast_;
     input.testUnder = testUnder_;
     testFirst_ = testLast_ = testUnder_ = false;
+    input.christmasStep = christmasStep_;
+    christmasStep_ = 0;
     input.clockSet = clockSet;
     input.utcNow = utcAtStart_ + nowMs_ / 1000;
     input.localMinute = clockSet ? lvivMinute(input.utcNow) : -1;
@@ -152,6 +156,7 @@ class Rig {
   std::vector<uint8_t> previous_ = std::vector<uint8_t>(kLeds * 3, 0);
   std::vector<Pulse> pulses_;
   bool testFirst_ = false, testLast_ = false, testUnder_ = false;
+  int32_t christmasStep_ = 0;
   int sent_ = 0;
   float highestMa_ = 0.0f;
   int largestJump_ = 0;
@@ -895,6 +900,90 @@ void test_christmas_looks_change_in_turn() {
   TEST_ASSERT_TRUE(rig.largestJump() <= 3);
 }
 
+// The buttons on the page: the next look, or the one before, at once and for its full time.
+void test_christmas_looks_by_hand() {
+  Rig rig(kNight);  // a look every 20 s
+  withChristmas(rig, 21 * 60, 23 * 60);
+  const auto press = [&](int32_t by) {
+    rig.stepLook(by);
+    rig.runUntil(rig.now() + 1);
+    return int(rig.state().effect);
+  };
+  rig.runUntil(5000);
+  TEST_ASSERT_EQUAL(int(EffectId::ChristmasTree), int(rig.state().effect));
+  TEST_ASSERT_EQUAL(int(EffectId::TurningGradient), press(1));
+  rig.runUntil(9000);
+  TEST_ASSERT_EQUAL(int(EffectId::ChristmasTree), press(-1));
+  TEST_ASSERT_EQUAL(int(EffectId::Fireflies), press(-1));  // before the first one: the last
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), press(3));   // pressed three times in a moment
+
+  // The next one comes when this one has had its 20 s, not when the first would have.
+  const uint32_t pressedAt = rig.now() - 1;
+  rig.runUntil(pressedAt + 20000);
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), int(rig.state().effect));
+  rig.runUntil(pressedAt + 20001);
+  TEST_ASSERT_EQUAL(int(EffectId::UkrainianFlag), int(rig.state().effect));
+
+  // All round in a hurry, as bright as the supply allows, and never more than that.
+  rig.settings.set(Setting::ChristmasBright, 100);
+  rig.apply();
+  rig.startWatching();
+  for (uint8_t i = 0; i < kChristmasLookCount; ++i) {
+    press(1);
+    rig.runUntil(rig.now() + 150);
+    TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  }
+  TEST_ASSERT_EQUAL(int(EffectId::UkrainianFlag), int(rig.state().effect));
+  TEST_ASSERT_TRUE(rig.highestCurrentMa() <= 3000.0f);
+  TEST_ASSERT_EQUAL(1, rig.state().eventCount);  // the list of decisions stays as it was
+}
+
+// A look asked for is there within a third of a second, without a flash, also when the button is
+// pressed again before it is.
+void test_christmas_look_by_hand_comes_in_quickly() {
+  const auto stairs = [](Rig& rig) -> Rig& {
+    rig.settings.set(Setting::ChristmasBright, 10);  // well within the supply
+    return withChristmas(rig, 21 * 60, 23 * 60);
+  };
+  Rig early(kNight), late(kNight);
+  stairs(early).runUntil(5000);
+  early.stepLook(1);
+  stairs(late).runUntil(10000);
+  late.stepLook(1);
+  early.runUntil(10100);
+  late.runUntil(10100);
+  TEST_ASSERT_TRUE(early.rgb() != late.rgb());  // still coming in
+  early.runUntil(10340);
+  late.runUntil(10340);
+  TEST_ASSERT_TRUE(early.rgb() == late.rgb());  // the same look, all there
+
+  // From the red wall behind the Christmas tree to the turning gradient and at once on to the
+  // next: a third of 25 levels at most from one picture to the next, never all of them.
+  Rig twice(kNight);
+  stairs(twice).runUntil(10000);
+  twice.startWatching();
+  twice.stepLook(1);
+  twice.runUntil(10080);
+  twice.stepLook(1);
+  twice.runUntil(11000);
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), int(twice.state().effect));
+  TEST_ASSERT_TRUE(twice.largestJump() <= 8);
+}
+
+// Outside the hours the buttons do nothing, not even later, when the hours begin.
+void test_christmas_look_by_hand_outside_the_hours() {
+  Rig rig(kNight);  // 22:00 in Lviv
+  withChristmas(rig, 22 * 60 + 30, 23 * 60);
+  rig.runUntil(1000);
+  rig.stepLook(2);
+  rig.runUntil(3000);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_FALSE(isChristmasLook(rig.state().effect));
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.runUntil(4000);
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(rig.state().effect));
+}
+
 // At the end of the hours somebody may be on the stairs. At night the steps stay lit until
 // nobody has moved for 10 s, showing the last look, and then fade out together.
 void test_christmas_ends_without_leaving_anyone_in_the_dark() {
@@ -1222,6 +1311,9 @@ int main() {
   RUN_TEST(test_christmas_hours);
   RUN_TEST(test_christmas_lights_every_step_and_ignores_walkers);
   RUN_TEST(test_christmas_looks_change_in_turn);
+  RUN_TEST(test_christmas_looks_by_hand);
+  RUN_TEST(test_christmas_look_by_hand_comes_in_quickly);
+  RUN_TEST(test_christmas_look_by_hand_outside_the_hours);
   RUN_TEST(test_christmas_ends_without_leaving_anyone_in_the_dark);
   RUN_TEST(test_christmas_from_sunset);
   RUN_TEST(test_christmas_needs_the_clock_and_off_means_off);

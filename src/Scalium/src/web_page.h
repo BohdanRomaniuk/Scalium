@@ -52,13 +52,14 @@ label small{color:var(--dim)}
 input,select,button{font:inherit;color:var(--text);background:var(--field);border:1px solid var(--line);border-radius:9px;padding:8px 10px}
 input[type=number]{width:100px}
 input[type=time]{width:120px;color-scheme:dark}
-input:disabled{opacity:.6}
+input:disabled,button:disabled{opacity:.6}
 input.wide,input[type=text],input[type=password]{width:130px}
 input[type=range]{width:150px;padding:0;accent-color:var(--accent)}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--accent)}
 select{max-width:100%}
-button{cursor:pointer;background:#1b3a2a;border-color:#2e6b4a}
+button{cursor:pointer;background:#1b3a2a;border-color:#2e6b4a;touch-action:manipulation}
 button:active{background:#245a3d}
+button:disabled{cursor:default;background:var(--field);border-color:var(--line)}
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .row button{flex:1 1 0;min-width:0}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0}
@@ -135,6 +136,11 @@ button:active{background:#245a3d}
 <section>
 <h2 data-t>Christmas</h2>
 <div id="xmas"></div>
+<div class="row">
+<button data-t id="lookBack" onclick="showLook('previous')" disabled>Previous look</button>
+<button data-t id="lookNext" onclick="showLook('next')" disabled>Next look</button>
+</div>
+<p id="lookNow"></p>
 <p class="dim" data-t>All steps show the Christmas looks in turn; walking makes no difference. The same start and end: all day.</p>
 </section>
 
@@ -259,6 +265,10 @@ const UK = {
   'Every day from': 'Щодня з',
   'Until': 'До',
   'Next look every': 'Зміна ефекту кожні',
+  'Previous look': 'Попередній ефект',
+  'Next look': 'Наступний ефект',
+  '{0} of {1}: {2}': '{0} з {1}: {2}',
+  'Only while the Christmas looks are shown.': 'Лише коли показуються різдвяні ефекти.',
   'Latitude': 'Широта',
   'Longitude': 'Довгота',
   'Start after sunset': 'Початок після заходу',
@@ -401,6 +411,7 @@ const UK = {
   'A Wi-Fi password has 8 to 63 characters.': 'Пароль Wi-Fi має містити від 8 до 63 символів.',
   'The firmware file did not arrive completely.': 'Файл прошивки надійшов не повністю.',
   'No firmware file in the request.': 'У запиті немає файлу прошивки.',
+  'The Christmas looks are not being shown now.': 'Зараз різдвяні ефекти не показуються.',
   'Could not start the update.': 'Не вдалося розпочати оновлення.',
   'Not understood: {0}': 'Незрозумілий параметр: {0}',
   'GPIO {0} cannot be used for {1}.': 'GPIO {0} не можна використати для {1}.',
@@ -730,6 +741,15 @@ function showEvents(s) {
   }
 }
 
+// The buttons for the next and the previous Christmas look, and which one is shown.
+function showChristmasLook(s) {
+  $('lookBack').disabled = $('lookNext').disabled = !s.christmas;
+  const looks = lastSettings ? lastSettings.christmasLooks : [], number = looks.indexOf(s.look) + 1;
+  $('lookNow').className = s.christmas ? '' : 'dim';
+  $('lookNow').textContent = !s.christmas ? t('Only while the Christmas looks are shown.') :
+    number ? t('{0} of {1}: {2}', number, looks.length, t(s.look)) : t(s.look);
+}
+
 // What to do next, once new Wi-Fi details have been saved: the name of the network. It
 // stays on the page, because after the restart the page is most likely out of the
 // controller's reach, and it goes when the controller is heard from again after that restart.
@@ -749,6 +769,7 @@ function showStatus(s) {
   [...$('stairs').children].forEach((el, i) => el.className = s.lit[i] === '1' ? 'on' : '');
   $('state').textContent = stateText(s);
   $('night').textContent = nightText(s);
+  showChristmasLook(s);
   sensorLine($('s0'), 'Sensor at the first step', s.sensors[0]);
   sensorLine($('s1'), 'Sensor at the last step', s.sensors[1]);
   $('s2').hidden = !s.under.on;
@@ -790,6 +811,11 @@ function refresh() {
 
 // ---- actions ----
 function trigger(end) { post('/api/trigger', {end}, t('Triggered')); }
+
+// The controller renews what it reports every 0.2 s: by then it has the new look.
+function showLook(show) {
+  call('/api/look', {show}).then(() => setTimeout(refresh, 250)).catch(e => toast(e.message, true));
+}
 
 function scan() {
   const list = $('wifiList');

@@ -89,7 +89,7 @@ void Engine::update(const EngineInput& input) {
       if (lit_[i]) slowFade_[i] = false;
       fadeOut_[i] = slowFade_[i] ? config_.timeoutFadeMs : config_.fadeOutMs;
     }
-    if (christmasNow_) advanceChristmas(nowMs);
+    if (christmasNow_) advanceChristmas(nowMs, input.christmasStep);
     return;
   }
 
@@ -288,6 +288,7 @@ void Engine::beginChristmas(uint32_t nowMs) {
   christmasFrom_ = christmasShown_ ? christmasLook_ : effect_;
   fromBrightness_ = christmasShown_ ? christmasBrightness() : float(settings_.get(Setting::Brightness)) / 100.0f * share_;
   christmasBlending_ = !renderer_.dark();
+  christmasBlendMs_ = config_.christmasBlendMs;
   christmasShown_ = true;
   christmasLook_ = nextChristmasLook(christmasLook_);
   christmasLookMs_ = nowMs;
@@ -305,15 +306,27 @@ void Engine::endChristmas(uint32_t nowMs) {
   if (armed_) walk_.holdUntilQuiet(nowMs);
 }
 
-void Engine::advanceChristmas(uint32_t nowMs) {
+// On to the next look when the current one has had its time; at once, and as far on or back as
+// asked, when somebody presses a button on the page (`byHand`, 0 for nothing).
+void Engine::advanceChristmas(uint32_t nowMs, int32_t byHand) {
   const uint32_t everyMs = uint32_t(settings_.get(Setting::ChristmasEveryS)) * 1000u;
-  if (nowMs - christmasLookMs_ < everyMs) return;
-  christmasFrom_ = christmasLook_;
-  fromBrightness_ = christmasBrightness();
-  christmasLook_ = nextChristmasLook(christmasLook_);
+  if (byHand == 0 && nowMs - christmasLookMs_ < everyMs) return;
+  // Pressed while a look is still coming in, the picture goes on from the one that shows more.
+  if (christmasBlend(nowMs) >= 0.5f) {
+    christmasFrom_ = christmasLook_;
+    fromBrightness_ = christmasBrightness();
+  }
+  christmasLook_ = nextChristmasLook(christmasLook_, byHand != 0 ? byHand : 1);
   christmasLookMs_ = nowMs;
   christmasBlending_ = true;
+  christmasBlendMs_ = byHand != 0 ? kLookByHandMs : config_.christmasBlendMs;
   christmasShareDue_ = true;
+}
+
+// How far the current look has come in: 0 not yet, 1 all there.
+float Engine::christmasBlend(uint32_t nowMs) const {
+  const uint32_t forMs = nowMs - christmasLookMs_;
+  return christmasBlending_ && forMs < christmasBlendMs_ ? float(forMs) / float(christmasBlendMs_) : 1.0f;
 }
 
 float Engine::christmasBrightness() const {
@@ -401,14 +414,8 @@ void Engine::drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb)
                                        float(settings_.get(Setting::ChristmasBright)) / 100.0f, config_.power);
     christmasShareDue_ = false;
   }
-  float blend = 1.0f;
-  if (christmasBlending_) {
-    blend = config_.christmasBlendMs > 0 ? float(nowMs - christmasLookMs_) / float(config_.christmasBlendMs) : 1.0f;
-    if (blend >= 1.0f) {
-      blend = 1.0f;
-      christmasBlending_ = false;
-    }
-  }
+  const float blend = christmasBlend(nowMs);
+  if (blend >= 1.0f) christmasBlending_ = false;
   renderer_.render({christmasFrom_, fromBrightness_}, {christmasLook_, christmasBrightness()}, smoothstep(blend),
                    frame, rgb);
 }

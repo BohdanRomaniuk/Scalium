@@ -91,6 +91,19 @@ staircase](../../src/Scalium/README.md#changing-the-staircase).
   each at the brightness the supply allows it.
 - **Guard:** `test_effect_rotation`, `test_one_look_blends_into_another`.
 
+## The buttons for the next and the previous Christmas look
+
+- A look asked for comes in over 0.3 s (`kLookByHandMs`) instead of 3 s, because somebody is waiting
+  to see it. Pressed again before it is all there, the picture goes on from the look that shows more,
+  so it jumps by half the difference at most, never from one look straight to another.
+- The look's time starts again, so the one chosen is not replaced a second later.
+- Presses are added up (`Shared::christmasStep`), not kept as a flag: each one counts, however quickly
+  they come. Outside the hours the page switches the buttons off, the API refuses, and the engine
+  drops what still arrives, so no press waits for the evening.
+- **Guard:** `test_christmas_looks_by_hand`, `test_christmas_look_by_hand_comes_in_quickly`,
+  `test_christmas_look_by_hand_outside_the_hours`. The page and the API have none.
+- **Where:** `Engine::advanceChristmas()`, `handleLook()` in `src/Scalium/src/web.cpp`, 1.9.0.
+
 ## Judging a look
 
 - Colours are drive levels, not screen colours: a yellow on the LEDs is about 255, 150, 0.
@@ -98,4 +111,5 @@ staircase](../../src/Scalium/README.md#changing-the-staircase).
   the real stairs.
 - White on a WS2812B looks colder than on a screen. This is calculated, not measured. So highlights
   of evening looks carry little blue.
-- So see a new look on the stairs too: its colours and its drawing time show only there.
+- So see a new look on the stairs too: its colours and its drawing time show only there. For the
+  Christmas looks the page has *Previous look* and *Next look*.

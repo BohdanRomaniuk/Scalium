@@ -110,10 +110,15 @@ A signal lights dark stairs without firing anew once it has gone on for `holdMs(
   then.
 - On the bench both sensors fired within 0 to 1.4 s of each other for one movement (measured). The
   `BothEnds` rule is for that; it is not a fault.
-- The end of the Christmas hours at night uses the same wait (`holdUntilQuiet()`).
+- The end of the Christmas hours at night uses the same wait (`holdUntilQuiet()`), but only when the
+  clock ends them. **What failed:** up to 1.9.0 unticking Christmas mode waited too. Every movement
+  starts the 10 s again, so with somebody by the stairs they stayed lit as if nothing had been
+  saved. Whoever changes a setting sees the stairs and waits for the dark, so now they fade out at
+  once (`Engine::leaveChristmas()`, 1.9.1).
 - **Guard:** `test_story_of_two_sensors_that_see_the_same_thing`, `test_walker_turns_back`,
   `test_two_people_walking_towards_each_other`,
-  `test_christmas_ends_without_leaving_anyone_in_the_dark`.
+  `test_christmas_ends_without_leaving_anyone_in_the_dark`,
+  `test_christmas_switched_off_by_hand_goes_dark_at_once`.
 
 ## A signal that is there at start-up, or never ends, is not a person
 

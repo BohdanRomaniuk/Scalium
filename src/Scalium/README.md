@@ -199,7 +199,9 @@ Christmas mode has its own *Brightness* (79 %). The power limit holds as always;
 looks reach between 15 % (Cotton candy, Aurora) and 54 % (Paper lanterns) before they are
 held back. *React: Off* switches Christmas mode off too. When the hours end, at night the
 steps stay lit, showing the last Christmas look, until nobody has moved for 10 s, so nobody is
-left in the dark on the stairs; by day they fade out at once.
+left in the dark on the stairs; by day they fade out at once. Untick *Christmas mode*, or move
+its hours away from now, and they fade out at once at any time. With *React: Always on* the steps
+stay lit and the everyday look takes over.
 
 ### Brightness and the power supply
 

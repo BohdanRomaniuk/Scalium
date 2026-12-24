@@ -59,9 +59,10 @@ void Engine::update(const EngineInput& input) {
   lastNowMs_ = nowMs;
 
   if (nightCheckDue_ || nowMs - lastNightCheckMs_ >= kNightCheckEveryMs) {
+    const bool settingsChanged = nightCheckDue_;
     nightCheckDue_ = false;
     lastNightCheckMs_ = nowMs;
-    updateNight(input);
+    updateNight(input, settingsChanged);
   }
 
   // A test trigger works by day as well: the point of it is to see something happen.
@@ -209,7 +210,8 @@ void Engine::record(WalkEvent event, bool afterDark) {
 }
 
 // Decide whether movement may light the stairs right now, and whether it is Christmas time.
-void Engine::updateNight(const EngineInput& input) {
+// `settingsChanged`: called because of new settings, not because time has passed.
+void Engine::updateNight(const EngineInput& input, bool settingsChanged) {
   clockSet_ = input.clockSet;
   if (!clockSet_) {
     sunKnown_ = false;
@@ -243,7 +245,12 @@ void Engine::updateNight(const EngineInput& input) {
                          localMinute_ >= 0 &&
                          withinHours(localMinute_, christmasStart_, settings_.get(Setting::ChristmasEnd));
   if (christmas && !christmasNow_) beginChristmas(input.nowMs);
-  if (!christmas && christmasNow_) endChristmas(input.nowMs);
+  if (!christmas && christmasNow_) {
+    endChristmas(input.nowMs, settingsChanged);
+  } else if (settings_.get(Setting::Christmas) == 0 && christmasShown_ && !christmasLeaving_) {
+    // Switched off while the steps were still lit after the end of the hours.
+    leaveChristmas(input.nowMs);
+  }
   christmasNow_ = christmas;
   if (christmasNow_) {
     armed_ = false;
@@ -285,8 +292,13 @@ void Engine::decideArming(const EngineInput& input) {
 void Engine::beginChristmas(uint32_t nowMs) {
   // Whatever is lit right now blends into the first look; from dark the steps simply
   // fade in with it.
-  christmasFrom_ = christmasShown_ ? christmasLook_ : effect_;
-  fromBrightness_ = christmasShown_ ? christmasBrightness() : float(settings_.get(Setting::Brightness)) / 100.0f * share_;
+  if (christmasShown_) {
+    blendFromWhatShows(nowMs);
+  } else {
+    christmasFrom_ = effect_;
+    fromBrightness_ = everydayBrightness();
+  }
+  christmasLeaving_ = false;
   christmasBlending_ = !renderer_.dark();
   christmasBlendMs_ = config_.christmasBlendMs;
   christmasShown_ = true;
@@ -298,12 +310,36 @@ void Engine::beginChristmas(uint32_t nowMs) {
   record({WalkEventType::ChristmasBegan, End::First, 0}, false);
 }
 
-void Engine::endChristmas(uint32_t nowMs) {
+// `byHand`: somebody has just switched it off or moved the hours, and waits to see it end.
+void Engine::endChristmas(uint32_t nowMs, bool byHand) {
   record({WalkEventType::ChristmasEnded, End::First, 0}, false);
-  // The steps go dark slowly, all together. At night they first stay lit until nobody has
-  // moved for a while: there may be somebody on the stairs at the very minute.
+  if (armed_ && !byHand) {
+    // At night the steps first stay lit until nobody has moved for a while: there may be
+    // somebody on the stairs at the very minute. Then they go dark slowly, all together.
+    walk_.holdUntilQuiet(nowMs);
+  } else {
+    leaveChristmas(nowMs);
+  }
+}
+
+// The steps go dark slowly, all together, and at once. On the way the picture blends into the
+// everyday look, for whatever lights the stairs before they are dark: a walk, or Always on.
+void Engine::leaveChristmas(uint32_t nowMs) {
   for (bool& slow : slowFade_) slow = true;
-  if (armed_) walk_.holdUntilQuiet(nowMs);
+  walk_.reset();
+  blendFromWhatShows(nowMs);
+  christmasLeaving_ = true;
+  christmasLookMs_ = nowMs;
+  christmasBlending_ = true;
+  christmasBlendMs_ = config_.christmasBlendMs;
+  shareDue_ = true;
+}
+
+// The next blend starts from the look that shows more now, also in the middle of a blend.
+void Engine::blendFromWhatShows(uint32_t nowMs) {
+  if (christmasBlend(nowMs) < 0.5f) return;
+  christmasFrom_ = christmasLeaving_ ? effect_ : christmasLook_;
+  fromBrightness_ = christmasLeaving_ ? everydayBrightness() : christmasBrightness();
 }
 
 // On to the next look when the current one has had its time; at once, and as far on or back as
@@ -311,11 +347,7 @@ void Engine::endChristmas(uint32_t nowMs) {
 void Engine::advanceChristmas(uint32_t nowMs, int32_t byHand) {
   const uint32_t everyMs = uint32_t(settings_.get(Setting::ChristmasEveryS)) * 1000u;
   if (byHand == 0 && nowMs - christmasLookMs_ < everyMs) return;
-  // Pressed while a look is still coming in, the picture goes on from the one that shows more.
-  if (christmasBlend(nowMs) >= 0.5f) {
-    christmasFrom_ = christmasLook_;
-    fromBrightness_ = christmasBrightness();
-  }
+  blendFromWhatShows(nowMs);  // a button may be pressed while a look is still coming in
   christmasLook_ = nextChristmasLook(christmasLook_, byHand != 0 ? byHand : 1);
   christmasLookMs_ = nowMs;
   christmasBlending_ = true;
@@ -331,6 +363,17 @@ float Engine::christmasBlend(uint32_t nowMs) const {
 
 float Engine::christmasBrightness() const {
   return float(settings_.get(Setting::ChristmasBright)) / 100.0f * christmasShare_;
+}
+
+float Engine::everydayBrightness() const {
+  return float(settings_.get(Setting::Brightness)) / 100.0f * share_;
+}
+
+// How bright can the whole staircase be with the everyday look?
+void Engine::updateShare(const FrameInfo& frame) {
+  share_ = sustainableShare(config_.layout, effect_, frame, float(settings_.get(Setting::Brightness)) / 100.0f,
+                            config_.power);
+  shareDue_ = false;
 }
 
 // Choose effect, direction and pattern for a lit period that starts from darkness.
@@ -377,7 +420,10 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
     wentDark_ = true;
     darkSinceMs_ = nowMs;
   }
-  if (dark && !christmasNow_) christmasShown_ = false;  // the Christmas picture has faded out
+  // The Christmas picture has faded out, or the everyday look has taken its place.
+  if (!christmasNow_ && (dark || (christmasLeaving_ && christmasBlend(nowMs) >= 1.0f))) {
+    christmasShown_ = christmasLeaving_ = false;
+  }
   const bool refreshDue = !drawnOnce_ || nowMs - lastSentMs_ >= kDarkRefreshEveryMs;
   drawnOnce_ = true;
   if (dark && stripIsDark_ && !refreshDue) return false;
@@ -392,14 +438,10 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
   if (christmasShown_) {
     drawChristmas(nowMs, frame, rgb);
   } else {
-    const float brightness = float(settings_.get(Setting::Brightness)) / 100.0f;
-    if (shareDue_ || (wasDark && !dark)) {
-      // Once per lit period, and when a setting changes: how bright can the whole
-      // staircase be? Decided up front so the brightness does not move during a walk.
-      share_ = sustainableShare(config_.layout, effect_, frame, brightness, config_.power);
-      shareDue_ = false;
-    }
-    renderer_.render(effect_, frame, brightness * share_, rgb);
+    // Once per lit period, and when a setting changes: decided up front so the brightness
+    // does not move during a walk.
+    if (shareDue_ || (wasDark && !dark)) updateShare(frame);
+    renderer_.render(effect_, frame, everydayBrightness(), rgb);
   }
   power_ = limitPower(rgb, config_.layout.leds, config_.power);
   lastSentMs_ = nowMs;
@@ -408,6 +450,12 @@ bool Engine::draw(uint32_t nowMs, double effectClockS, uint8_t* rgb) {
 }
 
 void Engine::drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb) {
+  if (christmasLeaving_) {
+    if (shareDue_) updateShare(frame);
+    renderer_.render({christmasFrom_, fromBrightness_}, {effect_, everydayBrightness()},
+                     smoothstep(christmasBlend(nowMs)), frame, rgb);
+    return;
+  }
   if (christmasShareDue_) {
     // For each look as it comes: as bright as the setting asks, or as the supply allows.
     christmasShare_ = sustainableShare(config_.layout, christmasLook_, frame,
@@ -434,14 +482,14 @@ EngineState Engine::state(uint32_t nowMs) const {
   }
   state.glowing = !renderer_.dark();
   state.currentMa = power_.estimatedMa;
-  if (christmasShown_) {
+  if (christmasShown_ && !christmasLeaving_) {
     state.effect = christmasLook_;
     state.powerLimited = power_.limited || christmasShare_ < 1.0f;
     state.brightnessShown = christmasBrightness();
   } else {
     state.effect = effect_;
     state.powerLimited = power_.limited || share_ < 1.0f;
-    state.brightnessShown = float(settings_.get(Setting::Brightness)) / 100.0f * share_;
+    state.brightnessShown = everydayBrightness();
   }
   for (uint8_t i = 0; i < kSensorCount; ++i) {
     SensorState& out = state.sensor[i];

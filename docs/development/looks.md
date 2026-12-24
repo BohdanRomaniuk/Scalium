@@ -89,7 +89,11 @@ staircase](../../src/Scalium/README.md#changing-the-staircase).
   a second walker would otherwise make the picture jump under the first.
 - Christmas looks do change while lit, so they blend into each other over 3 s (`kChristmasBlendMs`),
   each at the brightness the supply allows it.
-- **Guard:** `test_effect_rotation`, `test_one_look_blends_into_another`.
+- When Christmas mode is switched off, the picture blends into the everyday look in the same way
+  while it fades out. **Why:** up to 1.9.0 the Christmas look went only once the stairs were dark, so
+  a walk that began during the fade kept it, and with *Always on* it stayed for good.
+- **Guard:** `test_effect_rotation`, `test_one_look_blends_into_another`,
+  `test_no_christmas_look_after_it_is_switched_off`.
 
 ## The buttons for the next and the previous Christmas look
 

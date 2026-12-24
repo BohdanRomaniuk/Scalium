@@ -149,17 +149,21 @@ class Engine {
   const Layout& layout() const { return config_.layout; }
 
  private:
-  void updateNight(const EngineInput& input);
+  void updateNight(const EngineInput& input, bool settingsChanged);
   void decideArming(const EngineInput& input);
   void updateUnderStairs(uint32_t nowMs, bool mayStart, bool afterDark, bool testing);
   bool underStep(uint8_t step) const;
   bool stillMoving(const MotionSensor& sensor, uint32_t nowMs) const;
   void beginChristmas(uint32_t nowMs);
-  void endChristmas(uint32_t nowMs);
+  void endChristmas(uint32_t nowMs, bool byHand);
+  void leaveChristmas(uint32_t nowMs);
+  void blendFromWhatShows(uint32_t nowMs);
   void advanceChristmas(uint32_t nowMs, int32_t byHand);
   float christmasBlend(uint32_t nowMs) const;
   void drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb);
   float christmasBrightness() const;
+  float everydayBrightness() const;
+  void updateShare(const FrameInfo& frame);
   void chooseLook(uint32_t nowMs);
   bool justWentDark(uint32_t nowMs) const;
   void record(WalkEvent event, bool afterDark);
@@ -201,6 +205,7 @@ class Engine {
   // Christmas hours. The looks change every few seconds, each blending into the next.
   bool christmasNow_ = false;    // within the hours
   bool christmasShown_ = false;  // the picture shows them: within the hours, and until dark after
+  bool christmasLeaving_ = false;  // ... or until they have blended into the everyday look
   EffectId christmasLook_ = EffectId::WarmWhite;  // not a Christmas look yet: the first comes next
   EffectId christmasFrom_ = EffectId::WarmWhite;  // the look it is blending from
   float fromBrightness_ = 0.0f;                   // ... and the brightness that look had

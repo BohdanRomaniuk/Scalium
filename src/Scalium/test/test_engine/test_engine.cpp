@@ -1014,6 +1014,89 @@ void test_christmas_ends_without_leaving_anyone_in_the_dark() {
   TEST_ASSERT_FALSE(isChristmasLook(rig.state().effect));
 }
 
+// Christmas mode unticked on the page within the hours: whoever did it is waiting to see the
+// stairs go dark. They fade out at once, also while somebody moves in front of a sensor.
+void test_christmas_switched_off_by_hand_goes_dark_at_once() {
+  Rig rig(kNight);  // 22:00 in Lviv
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.pulse(End::First, 8000, 60000);  // the one with the phone, by the stairs
+  rig.runUntil(10000);
+  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  rig.settings.set(Setting::Christmas, 0);
+  rig.apply();
+  rig.startWatching();
+  rig.runUntil(10100);
+  TEST_ASSERT_FALSE(rig.state().christmas);
+  TEST_ASSERT_EQUAL_UINT32(0, rig.state().litMask);
+  TEST_ASSERT_EQUAL(int(WalkEventType::ChristmasEnded), int(rig.state().events[0].type));
+  rig.runUntil(10000 + 2600);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_TRUE(rig.largestJump() <= 4);  // a fade, not a cut
+
+  // The same when the hours are moved away instead.
+  Rig moved(kNight);
+  withChristmas(moved, 21 * 60, 23 * 60);
+  moved.runUntil(10000);
+  withChristmas(moved, 21 * 60, 21 * 60 + 30);
+  moved.runUntil(10000 + 2600);
+  TEST_ASSERT_TRUE(moved.allDark());
+
+  // And when the hours are over already, but the steps are still lit until all is quiet.
+  Rig late(daysFromCivil(2026, 12, 8) * 86400 + 20 * 3600 + 59 * 60 + 50);  // 22:59:50 in Lviv
+  withChristmas(late, 21 * 60, 23 * 60);
+  late.pulse(End::First, 12000, 60000);
+  late.runUntil(15000);
+  TEST_ASSERT_FALSE(late.state().christmas);
+  TEST_ASSERT_EQUAL(kSteps, late.glowingSteps());
+  late.settings.set(Setting::Christmas, 0);
+  late.apply();
+  late.runUntil(15000 + 2600);
+  TEST_ASSERT_TRUE(late.allDark());
+}
+
+// Whatever lights the stairs after that shows the everyday look, not the last Christmas one:
+// somebody who steps on while they fade out, or stairs that are always on.
+void test_no_christmas_look_after_it_is_switched_off() {
+  Rig walker(kNight);
+  withChristmas(walker, 21 * 60, 23 * 60);
+  walker.runUntil(10000);
+  walker.settings.set(Setting::Christmas, 0);
+  walker.apply();
+  walker.pulse(End::First, 11000, 2000);
+  walker.runUntil(14000);
+  TEST_ASSERT_EQUAL(kSteps, walker.glowingSteps());
+  TEST_ASSERT_EQUAL_UINT32(1, walker.state().walks);
+  TEST_ASSERT_EQUAL(int(EffectId::WarmWhite), int(walker.state().effect));
+
+  Rig always(kNight), plain(kNight);
+  for (Rig* rig : {&always, &plain}) rig->settings.set(Setting::Mode, int32_t(Mode::On));
+  plain.apply();
+  withChristmas(always, 21 * 60, 23 * 60);
+  always.runUntil(10000);
+  TEST_ASSERT_TRUE(isChristmasLook(always.state().effect));
+  always.settings.set(Setting::Christmas, 0);
+  always.apply();
+  always.startWatching();
+  always.runUntil(14000);
+  plain.runUntil(14000);
+  TEST_ASSERT_TRUE(always.rgb() == plain.rgb());
+  TEST_ASSERT_TRUE(always.largestJump() <= 4);
+
+  // Ticked again in the middle of it: back to a Christmas look.
+  always.settings.set(Setting::Christmas, 1);
+  always.apply();
+  always.runUntil(15000);
+  always.settings.set(Setting::Christmas, 0);
+  always.apply();
+  always.runUntil(16000);
+  always.settings.set(Setting::Christmas, 1);
+  always.apply();
+  always.runUntil(20000);
+  TEST_ASSERT_TRUE(always.state().christmas);
+  TEST_ASSERT_TRUE(isChristmasLook(always.state().effect));
+  TEST_ASSERT_EQUAL(kSteps, always.glowingSteps());
+}
+
 // "Start at sunset": the hours begin at the day's sunset, whatever start time is set.
 // Lviv, 8 December: sunset at about 16:22 on the local clock.
 void test_christmas_from_sunset() {
@@ -1315,6 +1398,8 @@ int main() {
   RUN_TEST(test_christmas_look_by_hand_comes_in_quickly);
   RUN_TEST(test_christmas_look_by_hand_outside_the_hours);
   RUN_TEST(test_christmas_ends_without_leaving_anyone_in_the_dark);
+  RUN_TEST(test_christmas_switched_off_by_hand_goes_dark_at_once);
+  RUN_TEST(test_no_christmas_look_after_it_is_switched_off);
   RUN_TEST(test_christmas_from_sunset);
   RUN_TEST(test_christmas_needs_the_clock_and_off_means_off);
   RUN_TEST(test_christmas_brightness_and_power);

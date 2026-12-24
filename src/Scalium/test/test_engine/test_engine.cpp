@@ -66,6 +66,8 @@ class Rig {
   void pulseUnder(uint32_t atMs, uint32_t lengthMs) { pulses_.push_back({SensorId::Under, atMs, atMs + lengthMs}); }
   void test(End end) { (end == End::First ? testFirst_ : testLast_) = true; }
   void testUnder() { testUnder_ = true; }
+  // The buttons for the next Christmas look (1) and the one before (-1).
+  void stepLook(int32_t by) { christmasStep_ += by; }
 
   void runUntil(uint32_t untilMs) {
     while (nowMs_ < untilMs) step();
@@ -127,6 +129,8 @@ class Rig {
     input.testLast = testLast_;
     input.testUnder = testUnder_;
     testFirst_ = testLast_ = testUnder_ = false;
+    input.christmasStep = christmasStep_;
+    christmasStep_ = 0;
     input.clockSet = clockSet;
     input.utcNow = utcAtStart_ + nowMs_ / 1000;
     input.localMinute = clockSet ? lvivMinute(input.utcNow) : -1;
@@ -152,6 +156,7 @@ class Rig {
   std::vector<uint8_t> previous_ = std::vector<uint8_t>(kLeds * 3, 0);
   std::vector<Pulse> pulses_;
   bool testFirst_ = false, testLast_ = false, testUnder_ = false;
+  int32_t christmasStep_ = 0;
   int sent_ = 0;
   float highestMa_ = 0.0f;
   int largestJump_ = 0;
@@ -441,11 +446,14 @@ void test_only_the_latest_decisions_are_kept() {
 // the last one. So whoever keeps moving makes a single pulse, as long as they move and the
 // hold time together, and the sensor does not fire a second time.
 
-// After this long on dark stairs it counts as somebody who goes on moving.
-constexpr uint32_t kGoesOnMs = kShortestHoldMs + kStillMovingMs;
+// How long the sensors are ignored after the stairs went dark, in the tests that ask for it.
+constexpr uint32_t kLockMs = 3000;
+
+// This long after the stairs went dark, a sensor that goes on reporting movement lights them.
+constexpr uint32_t kGoesOnMs = kLockMs + kUsualHoldMs + kStillMovingMs;
 
 Rig& withDarkLock(Rig& rig) {
-  rig.settings.set(Setting::DarkLockMs, 3000);
+  rig.settings.set(Setting::DarkLockMs, kLockMs);
   rig.apply();
   return rig;
 }
@@ -463,86 +471,115 @@ uint32_t untilDark(Rig& rig) {
 // front of the sensor. It fires too soon after the dark to count, and only this once.
 void test_moving_again_after_dark_lights_the_stairs() {
   for (End end : {End::First, End::Last}) {
-    Rig rig;
-    withDarkLock(rig);
-    const uint32_t movesMs = walkUpAndGoDark(rig) + 800;
-    rig.pulse(end, movesMs, 12000);  // they move for 10 s
-    rig.runUntil(movesMs + kGoesOnMs - 20);
-    TEST_ASSERT_TRUE(rig.allDark());
-    TEST_ASSERT_EQUAL(int(WalkEventType::AfterDark), int(rig.state().events[0].type));
+    for (uint32_t lateMs : {0, 800, 2600}) {
+      Rig rig;
+      withDarkLock(rig);
+      walkUpAndGoDark(rig);
+      const uint32_t darkMs = untilDark(rig);
+      const uint32_t movesMs = darkMs + lateMs;
+      rig.pulse(end, movesMs, 12000);  // they move for 10 s
+      rig.runUntil(darkMs + kGoesOnMs - 20);
+      TEST_ASSERT_TRUE(rig.allDark());
+      TEST_ASSERT_EQUAL(int(WalkEventType::AfterDark), int(rig.state().events[0].type));
 
-    rig.runUntil(movesMs + kGoesOnMs + 100);
-    TEST_ASSERT_TRUE(rig.glow(end == End::First ? 0 : kSteps - 1) > 0.0f);
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(end == End::First ? kSteps - 1 : 0));
-    TEST_ASSERT_EQUAL(int(WalkEventType::StillMoving), int(rig.state().events[0].type));
-    TEST_ASSERT_EQUAL(int(end), int(rig.state().events[0].end));
+      rig.runUntil(darkMs + kGoesOnMs + 100);
+      TEST_ASSERT_TRUE(rig.glow(end == End::First ? 0 : kSteps - 1) > 0.0f);
+      TEST_ASSERT_EQUAL_FLOAT(0.0f, rig.glow(end == End::First ? kSteps - 1 : 0));
+      TEST_ASSERT_EQUAL(int(WalkEventType::StillMoving), int(rig.state().events[0].type));
+      TEST_ASSERT_EQUAL(int(end), int(rig.state().events[0].end));
 
-    // The light stays for as long as they move, and 10 s more.
-    rig.runUntil(movesMs + 12000 + 9900);
-    TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
-    TEST_ASSERT_UINT32_WITHIN(200, movesMs + 12000 + 10000 + 2500, untilDark(rig));
-    TEST_ASSERT_EQUAL(2u, rig.state().walks);
+      // The light stays for as long as they move, and 10 s more.
+      rig.runUntil(movesMs + 12000 + 9900);
+      TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+      TEST_ASSERT_UINT32_WITHIN(200, movesMs + 12000 + 10000 + 2500, untilDark(rig));
+      TEST_ASSERT_EQUAL(2u, rig.state().walks);
+    }
   }
 }
 
 // Somebody walks up and never stands still at the last step. The walk ends as every walk
 // does, but its sensor stays high all the time: it cannot fire, however long they are there.
 void test_never_standing_still_at_the_far_end() {
-  Rig rig;
-  rig.pulse(End::First, 1000, 3000);
-  rig.pulse(End::Last, 8000, 40000);
-  rig.runUntil(13000);
-  const uint32_t darkMs = untilDark(rig);
-  rig.runUntil(darkMs + kGoesOnMs - 20);
-  TEST_ASSERT_TRUE(rig.allDark());
-  rig.runUntil(darkMs + kGoesOnMs + 100);
-  TEST_ASSERT_TRUE(rig.glow(kSteps - 1) > 0.0f);
-  rig.runUntil(47000);
-  TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
-  TEST_ASSERT_EQUAL(2u, rig.state().walks);
+  for (uint32_t lockMs : {uint32_t(0), kLockMs}) {
+    Rig rig;
+    rig.settings.set(Setting::DarkLockMs, int32_t(lockMs));
+    rig.apply();
+    rig.pulse(End::First, 1000, 3000);
+    rig.pulse(End::Last, 8000, 40000);
+    rig.runUntil(13000);
+    const uint32_t lightMs = untilDark(rig) + lockMs + kUsualHoldMs + kStillMovingMs;
+    rig.runUntil(lightMs - 20);
+    TEST_ASSERT_TRUE(rig.allDark());
+    rig.runUntil(lightMs + 100);
+    TEST_ASSERT_TRUE(rig.glow(kSteps - 1) > 0.0f);
+    rig.runUntil(47000);
+    TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+    TEST_ASSERT_EQUAL(2u, rig.state().walks);
+  }
 }
 
-// Interference makes a sensor report a single movement, or one that is over in a moment.
-// Whenever that comes after the stairs went dark, they stay dark, also with a sensor whose
-// hold time is long, once it is known.
+// The strip going dark can set a sensor off, once or several times in a row. That makes one
+// pulse, and it ends a hold time after the last time (0.4 s later here: hold times differ a
+// little). However often it happens while the sensors are ignored, the stairs stay dark, after
+// the first walk since a restart as well as after the next one.
 void test_interference_after_dark_is_not_somebody_moving() {
-  for (uint32_t holdMs : {2000, 6000}) {
-    Rig rig(kDay);
-    withDarkLock(rig);
-    for (uint32_t i = 0; i < 8; ++i) rig.pulse(End::First, 1000 + i * (holdMs + 4000), holdMs + 300 * i);
-    rig.runUntil(1000 + 8 * (holdMs + 4000));
-    rig.setClock(kNight);
-    uint32_t walks = 0;
-    for (uint32_t lateMs = 0; lateMs < 2900; lateMs += 480) {
-      rig.pulse(End::First, rig.now() + 1000, holdMs + 700);
-      rig.pulse(End::Last, rig.now() + 7000, holdMs + 700);
-      rig.runUntil(rig.now() + 8000);
-      ++walks;
-      const uint32_t falseMs = untilDark(rig) + lateMs;
-      rig.pulse(End::First, falseMs, holdMs + 1300);
-      rig.runUntil(falseMs + holdMs + 3000);
-      TEST_ASSERT_TRUE(rig.allDark());
-      TEST_ASSERT_EQUAL(walks, rig.state().walks);
+  for (uint32_t holdMs : {uint32_t(2000), uint32_t(3000), kUsualHoldMs}) {
+    for (uint32_t firstMs = 0; firstMs <= 2800; firstMs += 1400) {
+      for (uint32_t lastMs = firstMs; lastMs <= 2800; lastMs += 1400) {
+        Rig rig;
+        withDarkLock(rig);
+        for (uint32_t walks = 1; walks <= 2; ++walks) {
+          rig.test(End::First);  // the first sensor itself has not reported anything yet
+          rig.pulse(End::Last, rig.now() + 7000, holdMs);
+          rig.runUntil(rig.now() + 8000);
+          const uint32_t darkMs = untilDark(rig);
+          rig.pulse(End::First, darkMs + firstMs, lastMs - firstMs + holdMs + 400);
+          rig.runUntil(darkMs + lastMs + holdMs + 1000);
+          TEST_ASSERT_TRUE(rig.allDark());
+          TEST_ASSERT_EQUAL(walks, rig.state().walks);
+        }
+      }
     }
   }
 }
 
-// Until a long hold time is known, interference can pass for somebody, and again each time the
-// stairs go dark. But every time makes it better known, so that comes to an end.
-void test_interference_cannot_light_the_stairs_for_ever() {
+// False alarms of the first sensor on the stairs, recorded on 14 December 2026: when its
+// signal began and ended, counted from the dark. It usually holds its signal for about 4 s,
+// but one as short as 2.9 s was measured that evening too.
+void test_false_alarms_recorded_on_the_stairs() {
+  const struct {
+    uint32_t beginMs, endMs;
+  } recorded[] = {{400, 4300}, {900, 5600}, {700, 7600}};
   Rig rig;
   withDarkLock(rig);
-  uint32_t darkMs = walkUpAndGoDark(rig);
-  int times = 0;
-  while (times < 20) {
-    rig.pulse(End::First, darkMs + 500, 6000);
-    rig.runUntil(darkMs + 7000);
-    if (rig.allDark()) break;
-    ++times;
-    darkMs = untilDark(rig);
+  for (const auto& alarm : recorded) {
+    rig.pulse(End::First, rig.now() + 1000, 2930);
+    rig.pulse(End::Last, rig.now() + 8000, 4360);
+    rig.runUntil(rig.now() + 9000);
+    const uint32_t darkMs = untilDark(rig);
+    rig.pulse(End::First, darkMs + alarm.beginMs, alarm.endMs - alarm.beginMs);
+    rig.runUntil(darkMs + alarm.endMs + 1000);
+    TEST_ASSERT_TRUE(rig.allDark());
   }
-  TEST_ASSERT_TRUE(times > 0);
-  TEST_ASSERT_TRUE(times <= 8);
+  TEST_ASSERT_EQUAL(3u, rig.state().walks);
+}
+
+// A hold time longer than usual is not known right after a restart. Then interference can pass
+// for somebody, but only once: that pulse is measured as well.
+void test_a_long_hold_time_is_mistaken_only_once() {
+  Rig rig;
+  withDarkLock(rig);
+  int times = 0;
+  for (int i = 0; i < 4; ++i) {
+    rig.test(End::First);
+    rig.runUntil(rig.now() + 1000);
+    const uint32_t falseMs = untilDark(rig) + 500;
+    const uint32_t walks = rig.state().walks;
+    rig.pulse(End::First, falseMs, 12000);
+    rig.runUntil(falseMs + 12000 + 1000);
+    if (rig.state().walks != walks) ++times;
+  }
+  TEST_ASSERT_EQUAL(1, times);
 }
 
 // A sensor with its hold time turned far up is still high from the walk when the stairs have
@@ -736,11 +773,12 @@ void test_under_stairs_moving_again_after_dark() {
   withUnderSensor(withDarkLock(rig));
   rig.pulseUnder(1000, 2000);
   rig.runUntil(14000);
-  const uint32_t movesMs = untilDark(rig) + 800;
+  const uint32_t darkMs = untilDark(rig);
+  const uint32_t movesMs = darkMs + 800;
   rig.pulseUnder(movesMs, 12000);
-  rig.runUntil(movesMs + kGoesOnMs - 20);
+  rig.runUntil(darkMs + kGoesOnMs - 20);
   TEST_ASSERT_TRUE(rig.allDark());
-  rig.runUntil(movesMs + kGoesOnMs + 100);
+  rig.runUntil(darkMs + kGoesOnMs + 100);
   TEST_ASSERT_EQUAL(4, rig.glowingSteps());
   TEST_ASSERT_EQUAL(int(WalkEventType::UnderLit), int(rig.state().events[0].type));
   rig.runUntil(movesMs + 12000 + 9900);
@@ -860,6 +898,90 @@ void test_christmas_looks_change_in_turn() {
   }
   TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(look));  // all of them, and round again
   TEST_ASSERT_TRUE(rig.largestJump() <= 3);
+}
+
+// The buttons on the page: the next look, or the one before, at once and for its full time.
+void test_christmas_looks_by_hand() {
+  Rig rig(kNight);  // a look every 20 s
+  withChristmas(rig, 21 * 60, 23 * 60);
+  const auto press = [&](int32_t by) {
+    rig.stepLook(by);
+    rig.runUntil(rig.now() + 1);
+    return int(rig.state().effect);
+  };
+  rig.runUntil(5000);
+  TEST_ASSERT_EQUAL(int(EffectId::ChristmasTree), int(rig.state().effect));
+  TEST_ASSERT_EQUAL(int(EffectId::TurningGradient), press(1));
+  rig.runUntil(9000);
+  TEST_ASSERT_EQUAL(int(EffectId::ChristmasTree), press(-1));
+  TEST_ASSERT_EQUAL(int(EffectId::Fireflies), press(-1));  // before the first one: the last
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), press(3));   // pressed three times in a moment
+
+  // The next one comes when this one has had its 20 s, not when the first would have.
+  const uint32_t pressedAt = rig.now() - 1;
+  rig.runUntil(pressedAt + 20000);
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), int(rig.state().effect));
+  rig.runUntil(pressedAt + 20001);
+  TEST_ASSERT_EQUAL(int(EffectId::UkrainianFlag), int(rig.state().effect));
+
+  // All round in a hurry, as bright as the supply allows, and never more than that.
+  rig.settings.set(Setting::ChristmasBright, 100);
+  rig.apply();
+  rig.startWatching();
+  for (uint8_t i = 0; i < kChristmasLookCount; ++i) {
+    press(1);
+    rig.runUntil(rig.now() + 150);
+    TEST_ASSERT_EQUAL(kSteps, rig.glowingSteps());
+  }
+  TEST_ASSERT_EQUAL(int(EffectId::UkrainianFlag), int(rig.state().effect));
+  TEST_ASSERT_TRUE(rig.highestCurrentMa() <= 3000.0f);
+  TEST_ASSERT_EQUAL(1, rig.state().eventCount);  // the list of decisions stays as it was
+}
+
+// A look asked for is there within a third of a second, without a flash, also when the button is
+// pressed again before it is.
+void test_christmas_look_by_hand_comes_in_quickly() {
+  const auto stairs = [](Rig& rig) -> Rig& {
+    rig.settings.set(Setting::ChristmasBright, 10);  // well within the supply
+    return withChristmas(rig, 21 * 60, 23 * 60);
+  };
+  Rig early(kNight), late(kNight);
+  stairs(early).runUntil(5000);
+  early.stepLook(1);
+  stairs(late).runUntil(10000);
+  late.stepLook(1);
+  early.runUntil(10100);
+  late.runUntil(10100);
+  TEST_ASSERT_TRUE(early.rgb() != late.rgb());  // still coming in
+  early.runUntil(10340);
+  late.runUntil(10340);
+  TEST_ASSERT_TRUE(early.rgb() == late.rgb());  // the same look, all there
+
+  // From the red wall behind the Christmas tree to the turning gradient and at once on to the
+  // next: a third of 25 levels at most from one picture to the next, never all of them.
+  Rig twice(kNight);
+  stairs(twice).runUntil(10000);
+  twice.startWatching();
+  twice.stepLook(1);
+  twice.runUntil(10080);
+  twice.stepLook(1);
+  twice.runUntil(11000);
+  TEST_ASSERT_EQUAL(int(EffectId::BlendWave), int(twice.state().effect));
+  TEST_ASSERT_TRUE(twice.largestJump() <= 8);
+}
+
+// Outside the hours the buttons do nothing, not even later, when the hours begin.
+void test_christmas_look_by_hand_outside_the_hours() {
+  Rig rig(kNight);  // 22:00 in Lviv
+  withChristmas(rig, 22 * 60 + 30, 23 * 60);
+  rig.runUntil(1000);
+  rig.stepLook(2);
+  rig.runUntil(3000);
+  TEST_ASSERT_TRUE(rig.allDark());
+  TEST_ASSERT_FALSE(isChristmasLook(rig.state().effect));
+  withChristmas(rig, 21 * 60, 23 * 60);
+  rig.runUntil(4000);
+  TEST_ASSERT_EQUAL(int(kFirstChristmasLook), int(rig.state().effect));
 }
 
 // At the end of the hours somebody may be on the stairs. At night the steps stay lit until
@@ -1173,7 +1295,8 @@ int main() {
   RUN_TEST(test_moving_again_after_dark_lights_the_stairs);
   RUN_TEST(test_never_standing_still_at_the_far_end);
   RUN_TEST(test_interference_after_dark_is_not_somebody_moving);
-  RUN_TEST(test_interference_cannot_light_the_stairs_for_ever);
+  RUN_TEST(test_false_alarms_recorded_on_the_stairs);
+  RUN_TEST(test_a_long_hold_time_is_mistaken_only_once);
   RUN_TEST(test_a_long_hold_time_is_not_somebody_moving);
   RUN_TEST(test_going_on_moving_by_day);
   RUN_TEST(test_a_signal_that_never_ends_is_not_somebody_moving);
@@ -1188,6 +1311,9 @@ int main() {
   RUN_TEST(test_christmas_hours);
   RUN_TEST(test_christmas_lights_every_step_and_ignores_walkers);
   RUN_TEST(test_christmas_looks_change_in_turn);
+  RUN_TEST(test_christmas_looks_by_hand);
+  RUN_TEST(test_christmas_look_by_hand_comes_in_quickly);
+  RUN_TEST(test_christmas_look_by_hand_outside_the_hours);
   RUN_TEST(test_christmas_ends_without_leaving_anyone_in_the_dark);
   RUN_TEST(test_christmas_from_sunset);
   RUN_TEST(test_christmas_needs_the_clock_and_off_means_off);

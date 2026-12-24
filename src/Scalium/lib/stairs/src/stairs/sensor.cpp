@@ -31,8 +31,11 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
       // From when the pin really went high (believedAfterMs_ before it was believed) to
       // when it really went low (stableSinceMs_).
       lastPulseMs_ = stableSinceMs_ - highSinceMs_ + believedAfterMs_;
-      pulses_[nextPulse_] = lastPulseMs_;
-      nextPulse_ = uint8_t((nextPulse_ + 1) % kPulsesKept);
+      // Interference does not tell the hold time, nor does a pulse that began before start-up.
+      if (!fromStart_ && lastPulseMs_ >= kShortestHoldMs) {
+        pulses_[nextPulse_] = lastPulseMs_;
+        nextPulse_ = uint8_t((nextPulse_ + 1) % kPulsesKept);
+      }
       fromStart_ = false;
       stuck_ = false;
     }
@@ -53,11 +56,11 @@ void MotionSensor::update(bool rawHigh, uint32_t nowMs, bool quiet) {
 }
 
 uint32_t MotionSensor::holdMs() const {
-  uint32_t shortest = pulses_[0];
+  uint32_t shortest = 0;
   for (uint32_t pulse : pulses_) {
-    if (pulse < shortest) shortest = pulse;
+    if (pulse != 0 && (shortest == 0 || pulse < shortest)) shortest = pulse;
   }
-  return shortest > kShortestHoldMs ? shortest : kShortestHoldMs;
+  return shortest > kUsualHoldMs ? shortest : kUsualHoldMs;
 }
 
 }  // namespace stairs

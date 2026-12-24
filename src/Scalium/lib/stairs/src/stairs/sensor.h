@@ -17,7 +17,12 @@ constexpr uint16_t kSensorQuietOnMs = 20;
 
 // How long a sensor holds its output high after a movement (its hold time, a knob on many
 // modules) is measured, see MotionSensor::holdMs(). It is never taken to be shorter than
-// this, about what the usual modules do at their minimum.
+// this, about the longest that is usual, because interference can cut a pulse short. Taken
+// too long, somebody waits a little more for the light; taken too short, interference would
+// pass for a person.
+constexpr uint32_t kUsualHoldMs = 5000;
+// A pulse shorter than this, about what the usual modules do at their minimum, is not
+// measured at all: that is interference, or what it has left of a pulse.
 constexpr uint32_t kShortestHoldMs = 2500;
 
 // Cleans up the signal of one motion sensor.
@@ -70,8 +75,9 @@ class MotionSensor {
   // once. Shows what the hold-time knob on the sensor is set to.
   uint32_t lastPulseMs() const { return lastPulseMs_; }
   // The sensor's hold time, as far as it is known: how long it reports a single movement. No
-  // pulse is shorter than that, and every so often somebody only passes by and makes one that
-  // is hardly longer. So it is the shortest of the latest pulses.
+  // whole pulse is shorter than that, and every so often somebody only passes by and makes one
+  // that is hardly longer. So it is the shortest of the latest ones, or kUsualHoldMs if that
+  // is longer.
   uint32_t holdMs() const;
 
  private:

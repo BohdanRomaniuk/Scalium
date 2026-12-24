@@ -192,10 +192,15 @@ void test_sensor_high_at_power_up_is_not_a_trigger() {
   TEST_ASSERT_EQUAL(0, triggers);
   TEST_ASSERT_TRUE(sensor.active());
   TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(5000));  // nor does it count as movement that goes on
+  // Nor does it tell how long the sensor holds its signal.
+  for (uint32_t now = 5000; now < 10000; now += 5) sensor.update(now < 9000, now);
+  TEST_ASSERT_FALSE(sensor.active());
+  TEST_ASSERT_EQUAL_UINT32(kUsualHoldMs, sensor.holdMs());
 }
 
 // How long a sensor has been reporting movement, and how long it does for a single movement:
-// the shortest of its latest pulses, because whoever stays in view makes longer ones.
+// the shortest of its latest pulses, because whoever stays in view makes longer ones, but
+// never less than usual, because interference can cut a pulse short.
 void test_sensor_finds_out_its_hold_time() {
   MotionSensor sensor;
   uint32_t now = 0;
@@ -205,25 +210,29 @@ void test_sensor_finds_out_its_hold_time() {
 
   run(false, 500);
   TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(now));
-  TEST_ASSERT_EQUAL_UINT32(kShortestHoldMs, sensor.holdMs());  // nothing to go by yet
+  TEST_ASSERT_EQUAL_UINT32(kUsualHoldMs, sensor.holdMs());  // nothing to go by yet
   run(true, 4000);
   TEST_ASSERT_UINT32_WITHIN(10, 4000, sensor.activeForMs(now));
   run(false, 1000);
   TEST_ASSERT_EQUAL_UINT32(0, sensor.activeForMs(now));
+  TEST_ASSERT_EQUAL_UINT32(kUsualHoldMs, sensor.holdMs());
 
   // The knob is turned up: known after eight pulses, however long most of them are.
-  for (uint32_t pulseMs : {9000, 8000, 12000, 5000, 7000, 9000, 6000, 20000}) {
+  for (uint32_t pulseMs : {9000, 8000, 12000, 5600, 7000, 9000, 6000, 20000}) {
     run(true, pulseMs);
     run(false, 1000);
   }
-  TEST_ASSERT_UINT32_WITHIN(10, 5000, sensor.holdMs());
-  // Turned down again: known at once, but never taken to be less than any module's.
+  TEST_ASSERT_UINT32_WITHIN(10, 5600, sensor.holdMs());
+  // Interference, shorter than any module's pulse, tells nothing.
+  for (uint32_t pulseMs : {300, 1200, 400, 2000, 300, 300, 1500, 400, 200, 2300}) {
+    run(true, pulseMs);
+    run(false, 1000);
+  }
+  TEST_ASSERT_UINT32_WITHIN(10, 5600, sensor.holdMs());
+  // Turned down again: known at once.
   run(true, 3000);
   run(false, 1000);
-  TEST_ASSERT_UINT32_WITHIN(10, 3000, sensor.holdMs());
-  run(true, 500);
-  run(false, 1000);
-  TEST_ASSERT_EQUAL_UINT32(kShortestHoldMs, sensor.holdMs());
+  TEST_ASSERT_EQUAL_UINT32(kUsualHoldMs, sensor.holdMs());
 }
 
 // While the stairs are dark and still the filter is short; otherwise the same blip is

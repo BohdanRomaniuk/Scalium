@@ -22,7 +22,8 @@ overview is `README.md`; everything about the firmware is in `src/Scalium/README
     look on its own, come from `engine.wasm`, built before (see `simulator/README.md`).
 - `src/wled/` — the alternative WLED build for the same wiring. `src/wled/WLED` is a
   submodule.
-- `docs/` — logo and README pictures.
+- `docs/` — logo and README pictures; `docs/development/`: why things are the way they are, see
+  "Decisions and their reasons".
 - `version.txt` — the firmware version, the only place it is written.
 - `.github/workflows/` — `check.yml` runs the tests, the build and the simulator build for
   every pull request; `release.yml` publishes release `v<version>` with both `.bin` files, only
@@ -80,6 +81,22 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
   to the controller itself (`web.cpp`). The WLED app's on/off and brightness are the only
   exception (`wled_app.cpp`).
 
+## Decisions and their reasons
+
+`docs/development/` records what was decided, why it works and what failed before. Open only the
+file that fits the task, before you start on it; none is needed for anything else.
+
+- `docs/development/sensors-and-walks.md` — before you change `sensor.*`, `walk.*` or the sensor
+  side of `engine.*`, or when the stairs light by themselves, stay dark or react late.
+- `docs/development/led-output-and-power.md` — before you change `led_output.cpp`, `renderer.*`,
+  `pins.*`, `shape.*`, fades, frame rate or power limit, or when LEDs flicker or are too dim.
+- `docs/development/looks.md` — before you add, change or judge a look.
+- `docs/development/web-page-and-api.md` — before you change `web*`, `json_writer.h`, `network.cpp`,
+  `storage.cpp`, `wled_app.cpp` or add a setting or an event.
+- `docs/development/build-install-release.md` — before you change the build, partitions or
+  workflows, or when a build, an install or a release fails.
+- `docs/development/simulator.md` — before you change `simulator/` or rely on what it shows.
+
 ## Working rules
 
 - Bump `version.txt` for every firmware change. One commit per version, message
@@ -92,6 +109,7 @@ and never change the global git config. Push with `git -c http.sslBackend=schann
 
   The PC tests do not cover the page.
 - Update `README.md` and `src/Scalium/README.md` when a feature or a page label changes.
+- When a decision changes or a new one proves itself, update its entry in `docs/development/` too.
 - To retake `docs/web-page.png`:
   1. Press a *Try it* button, so the stairs are lit.
   2. Within about 3 s, take a screenshot with headless Chrome: `--lang=en-US`, a fresh

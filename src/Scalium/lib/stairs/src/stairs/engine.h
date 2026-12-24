@@ -23,11 +23,14 @@ enum class ArmReason : uint8_t {
   Christmas,        // Christmas hours: every step lit with the Christmas looks
 };
 
-// A sensor that reports movement on dark stairs for this much longer than it does after a
-// single movement (MotionSensor::holdMs()) has somebody moving in front of it, see
-// Engine::stillMoving(). Much shorter, and interference from the strip going dark that lasts
-// a moment would pass for a person; much longer, and somebody who walks off would be missed.
-constexpr uint32_t kStillMovingMs = 1500;
+// Somebody is moving in front of a sensor that still reports movement this much longer than
+// its hold time (MotionSensor::holdMs()) after it is believed again, see Engine::stillMoving().
+// It makes up for hold times that differ a little from one pulse to the next.
+constexpr uint32_t kStillMovingMs = 1000;
+
+// A Christmas look somebody asks for on the page blends in this quickly: they are waiting to
+// see it.
+constexpr uint16_t kLookByHandMs = 300;
 
 // The fixed facts about one staircase: its shape, its power supply, how it fades.
 struct EngineConfig {
@@ -56,6 +59,7 @@ struct EngineInput {
   bool testFirst = false;    // true once: act as if the first-step sensor had fired
   bool testLast = false;     // true once: act as if the last-step sensor had fired
   bool testUnder = false;    // true once: act as if the sensor under the stairs had fired
+  int32_t christmasStep = 0; // once: Christmas looks to move on by, or back if negative; 0 for none
   bool clockSet = false;     // whether utcNow and localMinute can be trusted
   int64_t utcNow = 0;        // seconds since 1970-01-01 00:00 UTC
   int16_t localMinute = -1;  // minutes since midnight in local time, 0..1439
@@ -152,7 +156,8 @@ class Engine {
   bool stillMoving(const MotionSensor& sensor, uint32_t nowMs) const;
   void beginChristmas(uint32_t nowMs);
   void endChristmas(uint32_t nowMs);
-  void advanceChristmas(uint32_t nowMs);
+  void advanceChristmas(uint32_t nowMs, int32_t byHand);
+  float christmasBlend(uint32_t nowMs) const;
   void drawChristmas(uint32_t nowMs, const FrameInfo& frame, uint8_t* rgb);
   float christmasBrightness() const;
   void chooseLook(uint32_t nowMs);
@@ -201,6 +206,7 @@ class Engine {
   float fromBrightness_ = 0.0f;                   // ... and the brightness that look had
   uint32_t christmasLookMs_ = 0;                  // when the current look began
   bool christmasBlending_ = false;
+  uint16_t christmasBlendMs_ = 0;                 // ... and how long it takes to come in
   float christmasShare_ = 1.0f;  // share of the brightness the supply allows the current look
   bool christmasShareDue_ = true;
 

@@ -27,6 +27,7 @@
 //   POST /api/settings    change settings: key=value pairs, keys as in settings.h; a new
 //                         LED pin, number of steps or LEDs per step restarts the controller
 //   POST /api/trigger     end=first|last|under: act as if that sensor had fired
+//   POST /api/look        show=next|previous: another Christmas look, within the Christmas hours
 //   GET  /api/networks    Wi-Fi networks in range
 //   POST /api/wifi        name=...&password=...: store and restart
 //   POST /api/restart
@@ -339,6 +340,21 @@ void handleTrigger() {
   sendOk();
 }
 
+void handleLook() {
+  if (!mayChange()) return;
+  const String show = server.arg("show");
+  if (show != "next" && show != "previous") {
+    sendError(400, "show must be next or previous");
+    return;
+  }
+  if (!shared.status().engine.christmas) {
+    sendError(409, "The Christmas looks are not being shown now.");
+    return;
+  }
+  shared.christmasStep += show == "next" ? 1 : -1;
+  sendOk();
+}
+
 void handleNetworks() {
   if (!mayRead()) return;
   const int16_t found = WiFi.scanComplete();
@@ -468,6 +484,7 @@ void begin() {
   server.on("/api/settings", HTTP_GET, handleGetSettings);
   server.on("/api/settings", HTTP_POST, handlePostSettings);
   server.on("/api/trigger", HTTP_POST, handleTrigger);
+  server.on("/api/look", HTTP_POST, handleLook);
   server.on("/api/networks", HTTP_GET, handleNetworks);
   server.on("/api/wifi", HTTP_POST, handleWifi);
   server.on("/api/restart", HTTP_POST, handleRestart);

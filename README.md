@@ -105,7 +105,8 @@ not a plain walk is described in [How it decides](src/Scalium/README.md#how-it-d
 twelve patterns adapted from the SmartChristmasTree sketch in
 [Luminance](https://github.com/BohdanRomaniuk/Luminance/tree/master/obsolete/SmartChristmasTree),
 slowed down and made seamless for stairs. Each tile above is the whole staircase, one row per
-step. See [Christmas mode](src/Scalium/README.md#christmas-mode).
+step. *Previous look* and *Next look* on the page step through them. See
+[Christmas mode](src/Scalium/README.md#christmas-mode).
 
 ### Simulator
 
@@ -174,7 +175,7 @@ the USB log, the API and troubleshooting.
 |---|---|
 | [`src/Scalium/`](src/Scalium/README.md) | The custom firmware: the logic in plain C++ with its tests, the web page, the build, the simulator. |
 | [`src/wled/`](src/wled/README.md) | The alternative: [WLED](https://github.com/wled/WLED) with its Animated Staircase usermod, built for the same wiring, with this staircase's settings and presets. |
-| [`docs/`](docs) | The logo and the pictures in this README. |
+| [`docs/`](docs) | The logo and the pictures in this README. [`development/`](docs/development) records what was decided for the firmware, why it works and what failed before. |
 | [`version.txt`](version.txt) | The firmware version, the one place it is written. |
 | [`.github/workflows/`](.github/workflows) | The pull request check and the release. |
 | [`CLAUDE.md`](CLAUDE.md) | Notes for working on the project with Claude Code: commands, structure, house rules. |

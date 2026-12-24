@@ -162,6 +162,7 @@ void loop() {
   input.testFirst = shared.simulate[0].exchange(false);
   input.testLast = shared.simulate[1].exchange(false);
   input.testUnder = shared.simulate[2].exchange(false);
+  input.christmasStep = shared.christmasStep.exchange(0);
   const time_t now = time(nullptr);
   input.clockSet = now >= kEarliestValidTime;
   input.utcNow = int64_t(now);
